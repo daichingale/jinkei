@@ -8,7 +8,11 @@ function shapeSrc(s) {
     case 'arc': return `arc ${P(s.c)} radius ${s.r} from ${s.a1} to ${s.a2}`;
     case 'circle': return `circle ${P(s.c)} radius ${s.r}` + (s.start != null && s.start !== '' ? ` start ${s.start}` : '');
     case 'block': return `block ${P(s.c)} cols ${s.cols}` + (s.spacing ? ` spacing ${s.spacing}` : '') + (s.rows ? ` rows ${s.rows}` : '');
-    case 'curve': case 'poly': return `${s.kind} ` + s.pts.map(P).join(' -> ');
+    case 'curve': case 'poly': case 'polygon': return `${s.kind} ` + s.pts.map(P).join(' -> ');
+    case 'bezier': return 'bezier ' + s.pts.map(P).join(' ');
+    case 'fill': return 'fill ' + s.pts.map(P).join(' -> ') + (s.spacing ? ` spacing ${s.spacing}` : '');
+    case 'spiral': return `spiral ${P(s.c)} radius ${s.r0} to ${s.r1} turns ${s.turns}` + (s.start != null && s.start !== '' ? ` start ${s.start}` : '');
+    case 'oval': return `oval ${P(s.c)} radius ${s.rx} by ${s.ry}` + (s.start != null && s.start !== '' ? ` start ${s.start}` : '');
     case 'at': return `at ${P(s.p)}`;
     case 'follow': return 'follow ' + s.pts.map(P).join(' -> ') + (s.spacing ? ` spacing ${s.spacing}` : '');
     case 'attr': return '';
@@ -54,6 +58,7 @@ function printModel(m) {
   if (m.maxstep != null && m.maxstep !== '') L.push(`  maxstep ${m.maxstep}`);
   if (m.stride != null && m.stride !== '') L.push(`  stride ${m.stride}`);
   if (m.look) L.push(`  look ${m.look}`);
+  if (m.grid && +m.grid.sp) L.push(`  grid ${m.grid.sp}` + (+m.grid.ox || +m.grid.oy ? ` origin ${+m.grid.ox || 0} ${+m.grid.oy || 0}` : '') + (m.grid.color ? ` color ${qs(m.grid.color)}` : ''));
   L.push('');
   const idw = Math.max(...m.sections.map(s => s.id.length), 2);
   for (const s of m.sections) {
@@ -63,7 +68,7 @@ function printModel(m) {
   for (const set of m.sets) {
     L.push('');
     notes(set.note, '  ');
-    L.push('  set' + (set.sub && set.name === '' ? '' : ' ' + nameTok(set.name)) + (set.sub ? ' sub' : '') + (+set.counts ? ` counts ${set.counts}` : '') + (set.tempo != null && set.tempo !== '' ? ` tempo ${set.tempo}` : '') + (+set.hold ? ` hold ${set.hold}` : '') + (set.mark ? ' mark' : '') + ' {' + tail(set.tail));
+    L.push('  set' + (set.sub && set.name === '' ? '' : ' ' + nameTok(set.name)) + (set.sub ? ' sub' : '') + (+set.counts ? ` counts ${set.counts}` : '') + (set.tempo != null && set.tempo !== '' ? ` tempo ${set.tempo}` : '') + (+set.hold ? ` hold ${set.hold}` : '') + (set.mark ? ' mark' : '') + (set.letter != null && set.letter !== '' ? ` letter ${nameTok(set.letter)}` : '') + (set.tabcolor ? ` tabcolor ${qs(set.tabcolor)}` : '') + ' {' + tail(set.tail));
     const gw = Math.max(0, ...set.stmts.map(st => st.group.length));
     for (const st of set.stmts) {
       notes(st.note, '    ');

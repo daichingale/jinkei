@@ -420,12 +420,25 @@ pub fn build_set(bx: &BuildCx, a: &ShowAst, sa: &SetAst, k: usize, last: Option<
                 vec![h("c", c), h("r", (c.0 + r * s0.to_radians().cos(), c.1 + r * s0.to_radians().sin()))]
             }
             Shape::Block { c, .. } => vec![h("c", ctx.pt(c)?)],
-            Shape::Curve(ps) | Shape::Poly(ps) => {
+            Shape::Curve(ps) | Shape::Poly(ps) | Shape::Bezier(ps) | Shape::Polygon(ps) | Shape::Fill { pts: ps, .. } => {
                 let mut v = vec![];
                 for (k, p) in ps.iter().enumerate() {
                     v.push((format!("p{}", k), ctx.eval(&p.0)?, ctx.eval(&p.1)?));
                 }
                 v
+            }
+            Shape::Spiral { c, r0, r1, turns, start } => {
+                let (c, r0, r1, turns) = (ctx.pt(c)?, ctx.eval(r0)?, ctx.eval(r1)?, ctx.eval(turns)?);
+                let s0 = match start {
+                    Some(e) => ctx.eval(e)?,
+                    None => 270.0,
+                };
+                let at = |r: f64, deg: f64| (c.0 + r * deg.to_radians().cos(), c.1 + r * deg.to_radians().sin());
+                vec![h("c", c), h("r0", at(r0, s0)), h("r", at(r1, s0 + 360.0 * turns))]
+            }
+            Shape::Oval { c, rx, ry, .. } => {
+                let (c, rx, ry) = (ctx.pt(c)?, ctx.eval(rx)?, ctx.eval(ry)?);
+                vec![h("c", c), h("rx", (c.0 + rx, c.1)), h("ry", (c.0, c.1 + ry))]
             }
             Shape::At(p) => vec![h("p", ctx.pt(p)?)],
             Shape::Same | Shape::Attr => vec![],
@@ -443,7 +456,7 @@ pub fn build_set(bx: &BuildCx, a: &ShowAst, sa: &SetAst, k: usize, last: Option<
         let skips: Vec<usize> = st.skip.clone();
         if !skips.is_empty() {
             if matches!(st.shape, Shape::At(_) | Shape::Same | Shape::Follow { .. } | Shape::Attr) {
-                return Err(err(st.pos, "skip（空き）は line / arc / circle / block / curve / poly の隊形で使えます"));
+                return Err(err(st.pos, "skip（空き）は line / arc / circle / block / curve / poly / bezier / spiral / fill / polygon / oval の隊形で使えます"));
             }
             let total = g + skips.len();
             if let Some(bad) = skips.iter().find(|&&x| x > total) {
@@ -479,6 +492,39 @@ pub fn build_set(bx: &BuildCx, a: &ShowAst, sa: &SetAst, k: usize, last: Option<
             }
             Shape::Curve(ps) => geom::curve(&ps.iter().map(|p| ctx.pt(p)).collect::<Result<Vec<_>>>()?, gt),
             Shape::Poly(ps) => geom::resample(&ps.iter().map(|p| ctx.pt(p)).collect::<Result<Vec<_>>>()?, gt),
+            Shape::Bezier(ps) => {
+                let v = ps.iter().map(|p| ctx.pt(p)).collect::<Result<Vec<_>>>()?;
+                geom::bezier(&v, gt).ok_or_else(|| err(st.pos, format!("bezier の点は 3n+1 個（始点・制御2・終点…）で書いてください（今は {} 個）", v.len())))?
+            }
+            Shape::Polygon(ps) => {
+                let v = ps.iter().map(|p| ctx.pt(p)).collect::<Result<Vec<_>>>()?;
+                if v.len() < 3 {
+                    return Err(err(st.pos, "polygon は3点以上で書いてください"));
+                }
+                geom::resample_closed(&v, gt)
+            }
+            Shape::Fill { pts, spacing } => {
+                let v = pts.iter().map(|p| ctx.pt(p)).collect::<Result<Vec<_>>>()?;
+                let sp = match spacing {
+                    Some(e) => Some(ctx.eval(e)?),
+                    None => None,
+                };
+                geom::fill(&v, sp, gt).map_err(|m| err(st.pos, m))?
+            }
+            Shape::Spiral { c, r0, r1, turns, start } => {
+                let s0 = match start {
+                    Some(e) => ctx.eval(e)?,
+                    None => 270.0,
+                };
+                geom::spiral(ctx.pt(c)?, ctx.eval(r0)?, ctx.eval(r1)?, ctx.eval(turns)?, s0, gt)
+            }
+            Shape::Oval { c, rx, ry, start } => {
+                let s0 = match start {
+                    Some(e) => ctx.eval(e)?,
+                    None => 270.0,
+                };
+                geom::oval(ctx.pt(c)?, ctx.eval(rx)?, ctx.eval(ry)?, s0, gt)
+            }
             Shape::At(p) => {
                 if g != 1 {
                     return Err(err(st.pos, format!("at は1人用です（{}人指定されています）", g)));

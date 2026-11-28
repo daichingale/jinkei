@@ -20,6 +20,9 @@ const USAGE: &str = "陣形 (jinkei) — マーチングドリル設計エンジ
   jinkei video <show.jk> [-o show.mp4] [--camera audience|top|orbit|low|diag] [--size 1280x720] [--fps 30] [--speed 1]
                      [--layout single|reel] [--part 名前] [--hud] [--no-audio]
                                           3D動画（MP4）を書き出す（ffmpeg が必要）。partの音も混ぜる（--no-audio で無音）。
+                                          --music FILE  曲（mp3 / wav / m4a など）を混ぜる（part の合成音のかわり）。
+                                          --music-offset 秒  曲の何秒目をショーの頭（カウント0）にするか（負なら曲が遅れて始まる）
+                                          --sync 同期.json   エディタで書き出した同期ファイルから offset を読む（--music-offset が優先）
                                           --layout reel（別名 split）は 1080x1920 の縦動画: 斜め俯瞰3D / 楽譜 / 客席側3D / 真上グリッド
   jinkei still <show.jk> --at カウント [-o still.png] [--camera ...] [--size ...] [--layout reel]
                                           3Dの静止画";
@@ -53,6 +56,9 @@ fn main() {
     let mut size_given = false;
     let mut no_audio = false;
     let mut hud_flag = false;
+    let mut music: Option<String> = None;
+    let mut music_offset: Option<f64> = None;
+    let mut sync_file: Option<String> = None;
     let mut i = 1;
     let val = |i: usize| args.get(i).cloned().unwrap_or_else(|| die(format!("{} の値がありません", args[i - 1])));
     while i < args.len() {
@@ -101,6 +107,18 @@ fn main() {
                     "single" | "default" | "単一" => false,
                     l => die(format!("不明なレイアウト {}（single / reel）", l)),
                 };
+            }
+            "--music" => {
+                i += 1;
+                music = Some(val(i));
+            }
+            "--music-offset" => {
+                i += 1;
+                music_offset = Some(val(i).parse().unwrap_or_else(|_| die("--music-offset が不正です（秒の数字）")));
+            }
+            "--sync" => {
+                i += 1;
+                sync_file = Some(val(i));
             }
             "--no-audio" => no_audio = true,
             "--hud" => hud_flag = true,
@@ -197,13 +215,31 @@ fn main() {
         "dots" => print!("{}", dots_text(&show, &rep, who.as_deref())),
         "json" => println!("{}", json(&show, &rep)),
         "video" | "still" => {
+            if let Some(m) = &music {
+                if !std::path::Path::new(m).is_file() {
+                    die(format!("曲のファイルが見つかりません: {}", m));
+                }
+                let off = music_offset
+                    .or_else(|| {
+                        let t = std::fs::read_to_string(sync_file.as_ref()?).ok()?;
+                        let j = jinkei::json_mini::parse(&t).ok()?;
+                        j.get("offset").map(|o| o.num())
+                    })
+                    .unwrap_or(0.0);
+                if !no_audio && cmd == "video" {
+                    jinkei::audio::set_music(Some(m.clone()), off);
+                    eprintln!("曲 {} を混ぜます（曲の {:.2} 秒目がショーの頭）", m, off);
+                }
+            } else if sync_file.is_some() || music_offset.is_some() {
+                eprintln!("注意: --music がないので --sync / --music-offset は使いません");
+            }
             let opts = jinkei::render::RenderOpts { width, height, ss: 2, mode: cam, hud: true };
             if reel {
                 // 縦動画（既定 1080x1920）。日本語 HUD は --hud のときだけ
                 let (rw, rh) = if size_given { (width, height) } else { (1080, 1920) };
                 if cmd == "video" {
                     let path = out.unwrap_or_else(|| file.trim_end_matches(".jk").to_string() + ".mp4");
-                    if !no_audio && !show.parts.iter().any(|p| !p.notes.is_empty()) {
+                    if !no_audio && !jinkei::audio::has_music() && !show.parts.iter().any(|p| !p.notes.is_empty()) {
                         eprintln!("注意: part（楽譜）がないので、音声は付けません");
                     }
                     let t0 = std::time::Instant::now();
@@ -228,7 +264,7 @@ fn main() {
                 let path = out.unwrap_or_else(|| file.trim_end_matches(".jk").to_string() + ".mp4");
                 let t0 = std::time::Instant::now();
                 let mut last = 0;
-                if !no_audio && !show.parts.iter().any(|p| !p.notes.is_empty()) {
+                if !no_audio && !jinkei::audio::has_music() && !show.parts.iter().any(|p| !p.notes.is_empty()) {
                     eprintln!("注意: part（楽譜）がないので、音声は付けません");
                 }
                 jinkei::render::render_video_with(&show, &path, &opts, fps, speed, !no_audio, &mut |d, n| {

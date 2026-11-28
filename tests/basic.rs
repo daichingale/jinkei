@@ -360,3 +360,71 @@ fn subsets_get_automatic_names() {
     assert!(compile("show \"s\" { field gym\n section tp \"T\" 1\n set sub { tp : line (-1, 0) -> (1, 0) } }").is_err());
     assert!(compile("show \"s\" { field gym\n section tp \"T\" 1\n set 1 { tp : line (-1, 0) -> (1, 0) }\n set counts 4 { tp : line (-1, 2) -> (1, 2) } }").is_err());
 }
+
+// ---- Pyware 相当の形: bezier / spiral / oval / fill / polygon（geom と言語） ----
+#[test]
+fn geom_bezier_passes_through_anchors_and_spaces_evenly() {
+    let pts: Vec<P> = vec![(0.0, 0.0), (0.0, 6.0), (10.0, 6.0), (10.0, 0.0)];
+    let v = geom::bezier(&pts, 11).unwrap();
+    assert_eq!(v.len(), 11);
+    assert!(geom::dist(v[0], pts[0]) < 1e-6 && geom::dist(v[10], pts[3]) < 1e-6);
+    let d: Vec<f64> = (1..v.len()).map(|i| geom::dist(v[i - 1], v[i])).collect();
+    let (lo, hi) = d.iter().fold((f64::MAX, 0f64), |a, &x| (a.0.min(x), a.1.max(x)));
+    assert!(hi - lo < 0.15 * hi, "弧長で均等: {lo}..{hi}");
+    assert!(geom::bezier(&pts[..3], 5).is_none(), "点の数は 3n+1 でなければ作れない");
+}
+
+#[test]
+fn geom_oval_and_spiral_shapes() {
+    let o = geom::oval((1.0, 2.0), 6.0, 3.0, 0.0, 12);
+    assert_eq!(o.len(), 12);
+    for p in &o {
+        let q = ((p.0 - 1.0) / 6.0).powi(2) + ((p.1 - 2.0) / 3.0).powi(2);
+        assert!((q - 1.0).abs() < 2e-3, "だ円の式 {q}");
+    }
+    let s = geom::spiral((0.0, 0.0), 1.0, 5.0, 2.0, 0.0, 20);
+    assert_eq!(s.len(), 20);
+    let r: Vec<f64> = s.iter().map(|p| p.0.hypot(p.1)).collect();
+    assert!((r[0] - 1.0).abs() < 1e-6 && (r[19] - 5.0).abs() < 1e-6);
+    assert!(r.windows(2).all(|w| w[1] >= w[0] - 1e-9), "半径は内側から外側へ単調に増える");
+}
+
+#[test]
+fn geom_fill_lattice_inside_and_count() {
+    let sq: Vec<P> = vec![(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0)];
+    assert!((geom::poly_area(&sq) - 60.0).abs() < 1e-9);
+    assert!(geom::in_poly((5.0, 3.0), &sq) && !geom::in_poly((11.0, 3.0), &sq));
+    let v = geom::fill(&sq, Some(2.0), 12).unwrap();
+    assert_eq!(v.len(), 12);
+    assert!(v.iter().all(|&p| p.0 >= -1e-9 && p.0 <= 10.0 + 1e-9 && p.1 >= -1e-9 && p.1 <= 6.0 + 1e-9));
+    let w = geom::fill(&sq, None, 20).unwrap();
+    assert_eq!(w.len(), 20);
+    let mut seen = std::collections::HashSet::new();
+    for p in &w { assert!(seen.insert(((p.0 * 1000.0).round() as i64, (p.1 * 1000.0).round() as i64)), "同じ位置がない"); }
+    assert!(geom::fill(&sq, Some(-1.0), 4).is_err());
+    let line: Vec<P> = vec![(0.0, 0.0), (5.0, 0.0), (10.0, 0.0)];
+    assert!(geom::fill(&line, None, 4).is_err(), "一直線は面にならない");
+}
+
+#[test]
+fn language_new_shapes_build_and_report_errors() {
+    let src = "show t {\n field gym\n section a \"A\" 8\n section b \"B\" 6\n set 1 hold 4 {\n  a : bezier (-6,0) (-6,6) (6,6) (6,0)\n  b : spiral (0,3) radius 0.5 to 3 turns 2\n }\n set 2 counts 8 {\n  a : fill (-6,0) (6,0) (6,6) (-6,6) spacing 2.5\n  b : oval (0,3) radius 4 by 2\n }\n set 3 counts 8 {\n  a : polygon (-5,0) (5,0) (0,8)\n  b : same\n }\n}";
+    let show = compile(src).unwrap();
+    assert_eq!(show.sets.len(), 3);
+    assert!(show.sets.iter().all(|s| s.pos.len() == 14));
+    let e = compile("show t { field gym section a 4 set 1 { a : fill (0,0) (4,0) (8,0) } }").unwrap_err();
+    assert!(e.to_string().contains("fill"), "{e}");
+    let e = compile("show t { field gym section a 4 set 1 { a : bezier (0,0) (1,1) (2,2) (3,3) (4,4) } }").unwrap_err();
+    assert!(e.to_string().contains("bezier"), "{e}");
+    let e = compile("show t { field gym grid 0 section a 2 set 1 { a : at (0,0) } }");
+    assert!(e.is_err(), "grid の間隔は 0.1〜50");
+}
+
+#[test]
+fn language_set_letter_tabcolor_and_grid_roundtrip_in_model() {
+    let src = "show t {\n field gym\n grid 2.5 origin 1 0 color \"#336699\"\n section a 2\n set 1 mark letter A tabcolor \"#ff0000\" {\n  a : line (-2,0) -> (2,0)\n }\n}";
+    let show = compile(src).unwrap();
+    let j = model::model_json(&syntax::parse(src).unwrap());
+    assert!(j.contains("\"letter\":\"A\"") && j.contains("\"tabcolor\":\"#ff0000\"") && j.contains("\"grid\""), "{j}");
+    assert_eq!(show.sets.len(), 1);
+}

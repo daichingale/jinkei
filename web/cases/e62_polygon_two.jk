@@ -1,0 +1,6 @@
+show "bad polygon" {
+  section a "A" 4
+  set 1 {
+    a : polygon (0, 0) -> (4, 0)
+  }
+}

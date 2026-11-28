@@ -1,0 +1,14 @@
+# fill に skip と assign keep、人数が少ない・格子が足りない場合の間隔の自動調整
+show "fill skip" {
+  field gym
+  section a "A" 11
+  section b "B" 3
+  set 1 hold 4 {
+    a : line (-8, -8) -> (8, -8)
+    b : line (-2, 8) -> (2, 8)
+  }
+  set 2 counts 16 {
+    a : fill (-7, -3) -> (7, -3) -> (7, 7) -> (-7, 7) spacing 6 skip 3
+    b : oval (0, 12) radius 2 by 1
+  }
+}

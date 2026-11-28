@@ -55,7 +55,7 @@ if (FB) {
 // 細かい 1m(football は 1歩) → 2.5m(4歩) → 5m(8歩) の順に、拡大するほど細かい線が薄く現れる。
 const dyn = el('g', {'pointer-events': 'none'}, bg);
 const mkP = (shape) => el('path', {fill: 'none', 'vector-effect': 'non-scaling-stroke', 'shape-rendering': shape || 'crispEdges'}, dyn);
-const gMinor = mkP(), gHalf = mkP(), gMajor = mkP(), gPts = mkP(), gTapeS = mkP(), gTape = mkP(), gTapeB = mkP();
+const gMinor = mkP(), gHalf = mkP(), gMajor = mkP(), gPts = mkP(), gCust = mkP(), gTapeS = mkP(), gTape = mkP(), gTapeB = mkP();
 const lab = el('g', {}, dyn);
 let G;
 if (FB) G = {x0: -96, x1: 96, y0: 0, y1: F.bsl, minor: 1, half: 4, major: 8, eps: 1, mr: {fine: [5, 9], normal: [13, 20]}, hr: [1.5, 3.5], u: '歩', step: 1, n: 8};
@@ -122,6 +122,15 @@ function redraw() {
   }
   const PA = FB ? 0.75 : F.type === 'gym' ? 0.9 : 0.7;
   set(gPts, pd, '#fff', PA, 1);
+  // -- 自分の格子（ショーごと。grid 設定）: 間隔・原点・色を自由に決めた線 --
+  let cd = '', cc = '#ffd23f';
+  const cu = cfg.custom;
+  if (cu && cu.sp > 0) {
+    cc = cu.color || cc;
+    const lines = (lo, hi, o, line) => { const k0 = Math.ceil((lo - o) / cu.sp - 1e-9), k1 = Math.floor((hi - o) / cu.sp + 1e-9); if (k1 - k0 > 400) return ''; let d = ''; for (let k = k0; k <= k1; k++) d += line(o + k * cu.sp, 1); return d; };
+    if (a * cu.sp >= 4) cd = lines(G.x0, G.x1, cu.ox || 0, vline) + lines(G.y0, G.y1, cu.oy || 0, hline);
+  }
+  set(gCust, cd, cc, 0.5, 1);
   // -- 白線 --
   const rectD = (x0, y0, x1, y1, w) => { const X0_ = snap(toX(x0), w), X1_ = snap(toX(x1), w), Ya = snap(toY(y1), w), Yb = snap(toY(y0), w); return `M${X0_} ${Ya}H${X1_}V${Yb}H${X0_}Z`; };
   let td = '', ts = '', tb = '';

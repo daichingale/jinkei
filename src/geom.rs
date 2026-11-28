@@ -108,6 +108,175 @@ pub fn curve(pts: &[P], n: usize) -> Vec<P> {
     resample(&dense, n)
 }
 
+
+/// 閉じた折れ線（最後の点から最初の点へ戻る）の周上に等間隔で n 点（重複なし）
+pub fn resample_closed(pts: &[P], n: usize) -> Vec<P> {
+    if pts.len() == 1 {
+        return vec![pts[0]; n];
+    }
+    let mut ring = pts.to_vec();
+    ring.push(pts[0]);
+    let mut cum = vec![0.0];
+    for w in ring.windows(2) {
+        let d = ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt();
+        cum.push(cum.last().unwrap() + d);
+    }
+    let total = *cum.last().unwrap();
+    (0..n)
+        .map(|i| {
+            let target = total * i as f64 / n as f64;
+            let mut j = cum.partition_point(|&c| c < target).max(1).min(ring.len() - 1);
+            while j > 1 && cum[j - 1] > target {
+                j -= 1;
+            }
+            let seg = cum[j] - cum[j - 1];
+            let t = if seg > 0.0 { (target - cum[j - 1]) / seg } else { 0.0 };
+            let (a, b) = (ring[j - 1], ring[j]);
+            (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+        })
+        .collect()
+}
+
+/// ベジェ曲線（3次。点は 3n+1 個）上に弧長で等間隔で n 点
+pub fn bezier(pts: &[P], n: usize) -> Option<Vec<P>> {
+    if pts.len() < 4 || (pts.len() - 1) % 3 != 0 {
+        return None;
+    }
+    const K: usize = 200;
+    let mut dense = vec![];
+    for s in 0..(pts.len() - 1) / 3 {
+        let (p0, p1, p2, p3) = (pts[3 * s], pts[3 * s + 1], pts[3 * s + 2], pts[3 * s + 3]);
+        for k in 0..K {
+            let t = k as f64 / K as f64;
+            let u = 1.0 - t;
+            let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+            dense.push((a * p0.0 + b * p1.0 + c * p2.0 + d * p3.0, a * p0.1 + b * p1.1 + c * p2.1 + d * p3.1));
+        }
+    }
+    dense.push(pts[pts.len() - 1]);
+    Some(resample(&dense, n))
+}
+
+/// 渦巻き（アルキメデス）。中心 c、半径 r0 → r1、turns 回転、start 度から（反時計回りが正）
+pub fn spiral(c: P, r0: f64, r1: f64, turns: f64, start: f64, n: usize) -> Vec<P> {
+    let m = (400.0f64).max(200.0 * turns.abs().ceil()) as usize;
+    let dense: Vec<P> = (0..=m)
+        .map(|i| {
+            let t = i as f64 / m as f64;
+            let r = r0 + (r1 - r0) * t;
+            let a = (start + 360.0 * turns * t).to_radians();
+            (c.0 + r * a.cos(), c.1 + r * a.sin())
+        })
+        .collect();
+    resample(&dense, n)
+}
+
+/// だ円の周上に等間隔（弧長）で n 点。start 度から反時計回りに1周
+pub fn oval(c: P, rx: f64, ry: f64, start: f64, n: usize) -> Vec<P> {
+    const M: usize = 720;
+    let dense: Vec<P> = (0..M)
+        .map(|i| {
+            let a = (start + 360.0 * i as f64 / M as f64).to_radians();
+            (c.0 + rx * a.cos(), c.1 + ry * a.sin())
+        })
+        .collect();
+    resample_closed(&dense, n)
+}
+
+fn seg_dist(p: P, a: P, b: P) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let l2 = dx * dx + dy * dy;
+    let t = if l2 > 0.0 { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    dist(p, (a.0 + dx * t, a.1 + dy * t))
+}
+
+/// 点が閉じた多角形の内側か、縁の上にあるか
+pub fn in_poly(p: P, poly: &[P]) -> bool {
+    let m = poly.len();
+    let mut inside = false;
+    for i in 0..m {
+        let (a, b) = (poly[i], poly[(i + 1) % m]);
+        if seg_dist(p, a, b) < 1e-9 {
+            return true;
+        }
+        if (a.1 > p.1) != (b.1 > p.1) && p.0 < (b.0 - a.0) * (p.1 - a.1) / (b.1 - a.1) + a.0 {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+pub fn poly_area(poly: &[P]) -> f64 {
+    let m = poly.len();
+    let mut a = 0.0;
+    for i in 0..m {
+        let (p, q) = (poly[i], poly[(i + 1) % m]);
+        a += p.0 * q.1 - q.0 * p.1;
+    }
+    a.abs() / 2.0
+}
+
+/// 閉じた輪郭の中の格子点（外接長方形の中央に合わせた間隔 s の格子。縁の上も含む）。行（下から上）→ 列（左から右）の順
+pub fn fill_lattice(poly: &[P], s: f64) -> Vec<P> {
+    let (mut x0, mut x1, mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    for p in poly {
+        x0 = x0.min(p.0);
+        x1 = x1.max(p.0);
+        y0 = y0.min(p.1);
+        y1 = y1.max(p.1);
+    }
+    let nx = ((x1 - x0) / s + 1e-9).floor() as usize + 1;
+    let ny = ((y1 - y0) / s + 1e-9).floor() as usize + 1;
+    let ox = x0 + ((x1 - x0) - (nx - 1) as f64 * s) / 2.0;
+    let oy = y0 + ((y1 - y0) - (ny - 1) as f64 * s) / 2.0;
+    let mut v = vec![];
+    for j in 0..ny {
+        for i in 0..nx {
+            let p = (ox + i as f64 * s, oy + j as f64 * s);
+            if in_poly(p, poly) {
+                v.push(p);
+            }
+        }
+    }
+    v
+}
+
+/// 塗りつぶし: 輪郭 poly の内側に n 点。spacing があればその間隔の格子（足りなければ間隔を詰める）、なければ人数ぴったりになる最大の間隔
+pub fn fill(poly: &[P], spacing: Option<f64>, n: usize) -> Result<Vec<P>, String> {
+    if poly.len() < 3 {
+        return Err("fill は3点以上の輪郭が必要です".into());
+    }
+    let area = poly_area(poly);
+    if area <= 1e-9 {
+        return Err("fill の輪郭が閉じた面になっていません（3点が一直線です）".into());
+    }
+    if let Some(s) = spacing {
+        if s <= 0.0 {
+            return Err("fill の spacing は正の数にしてください".into());
+        }
+    }
+    let mut s = spacing.unwrap_or_else(|| (area / n.max(1) as f64).sqrt() * 1.2);
+    let mut pts = fill_lattice(poly, s);
+    let mut tries = 0;
+    while pts.len() < n {
+        s *= 0.995;
+        pts = fill_lattice(poly, s);
+        tries += 1;
+        if tries > 4000 || s < 1e-3 {
+            return Err("fill: 輪郭が小さすぎて人数ぶんの位置が取れません".into());
+        }
+    }
+    if pts.len() > n {
+        let c = centroid(&pts);
+        let mut idx: Vec<usize> = (0..pts.len()).collect();
+        idx.sort_by(|&a, &b| dist(pts[a], c).partial_cmp(&dist(pts[b], c)).unwrap().then(a.cmp(&b)));
+        let mut keep: Vec<usize> = idx[..n].to_vec();
+        keep.sort();
+        pts = keep.iter().map(|&i| pts[i]).collect();
+    }
+    Ok(pts)
+}
+
 pub fn centroid(v: &[P]) -> P {
     let n = v.len().max(1) as f64;
     (v.iter().map(|p| p.0).sum::<f64>() / n, v.iter().map(|p| p.1).sum::<f64>() / n)

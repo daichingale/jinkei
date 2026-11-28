@@ -1,0 +1,6 @@
+show "bad bezier" {
+  section a "A" 4
+  set 1 {
+    a : bezier (0, 0) (1, 1) (2, 2)
+  }
+}

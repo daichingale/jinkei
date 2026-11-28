@@ -41,6 +41,25 @@ fn shape(s: &Shape) -> String {
             if matches!(s, Shape::Curve(_)) { "curve" } else { "poly" },
             ps.iter().map(pt).collect::<Vec<_>>().join(",")
         ),
+        Shape::Bezier(ps) | Shape::Polygon(ps) => format!(
+            "{{\"kind\":\"{}\",\"pts\":[{}]}}",
+            if matches!(s, Shape::Bezier(_)) { "bezier" } else { "polygon" },
+            ps.iter().map(pt).collect::<Vec<_>>().join(",")
+        ),
+        Shape::Fill { pts, spacing } => {
+            format!("{{\"kind\":\"fill\",\"pts\":[{}],\"spacing\":{}}}", pts.iter().map(pt).collect::<Vec<_>>().join(","), oe(spacing))
+        }
+        Shape::Spiral { c, r0, r1, turns, start } => format!(
+            "{{\"kind\":\"spiral\",\"c\":{},\"r0\":{},\"r1\":{},\"turns\":{},\"start\":{}}}",
+            pt(c),
+            js(&r0.to_string()),
+            js(&r1.to_string()),
+            js(&turns.to_string()),
+            oe(start)
+        ),
+        Shape::Oval { c, rx, ry, start } => {
+            format!("{{\"kind\":\"oval\",\"c\":{},\"rx\":{},\"ry\":{},\"start\":{}}}", pt(c), js(&rx.to_string()), js(&ry.to_string()), oe(start))
+        }
         Shape::At(p) => format!("{{\"kind\":\"at\",\"p\":{}}}", pt(p)),
         Shape::Same => "{\"kind\":\"same\"}".into(),
         Shape::Attr => "{\"kind\":\"attr\"}".into(),
@@ -124,13 +143,15 @@ pub fn model_json(a: &ShowAst) -> String {
         .iter()
         .map(|s| {
             format!(
-                "{{\"name\":{},\"counts\":{},\"hold\":{},\"tempo\":{},\"mark\":{},\"sub\":{},\"note\":{},\"tail\":{},\"foot\":{},\"line\":{},\"stmts\":[{}]}}",
+                "{{\"name\":{},\"counts\":{},\"hold\":{},\"tempo\":{},\"mark\":{},\"sub\":{},\"letter\":{},\"tabcolor\":{},\"note\":{},\"tail\":{},\"foot\":{},\"line\":{},\"stmts\":[{}]}}",
                 js(&s.name),
                 fmt_num(s.counts),
                 fmt_num(s.hold),
                 s.tempo.map(|t| js(&fmt_num(t))).unwrap_or_else(|| "null".into()),
                 s.mark,
                 s.sub,
+                opt(&s.letter),
+                opt(&s.tabcolor),
                 strs(&s.note),
                 opt(&s.tail),
                 strs(&s.foot),
@@ -163,7 +184,7 @@ pub fn model_json(a: &ShowAst) -> String {
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"name\":{},\"header\":{},\"settings_notes\":{},\"foot\":{},\"field\":{},\"field_given\":{},\"tempo\":{},\"clearance\":{},\"maxstep\":{},\"stride\":{},\"look\":{},\"sections\":[{}],\"sets\":[{}],\"parts\":[{}]}}",
+        "{{\"name\":{},\"header\":{},\"settings_notes\":{},\"foot\":{},\"field\":{},\"field_given\":{},\"tempo\":{},\"clearance\":{},\"maxstep\":{},\"stride\":{},\"look\":{},\"grid\":{},\"sections\":[{}],\"sets\":[{}],\"parts\":[{}]}}",
         js(&a.name),
         strs(&a.header),
         strs(&a.settings_notes),
@@ -175,6 +196,10 @@ pub fn model_json(a: &ShowAst) -> String {
         a.maxstep.map(fmt_num).map(|x| js(&x)).unwrap_or_else(|| "null".into()),
         a.stride.map(fmt_num).map(|x| js(&x)).unwrap_or_else(|| "null".into()),
         opt(&a.look),
+        a.grid
+            .as_ref()
+            .map(|g| format!("{{\"sp\":{},\"ox\":{},\"oy\":{},\"color\":{}}}", fmt_num(g.sp), fmt_num(g.ox), fmt_num(g.oy), opt(&g.color)))
+            .unwrap_or_else(|| "null".into()),
         sections,
         sets,
         parts

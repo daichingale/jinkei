@@ -12,7 +12,7 @@ const INST = {
 const L = {
   'venue-gym': '体育館', 'venue-stage': 'ステージ', 'venue-football': 'フットボール場', 'venue-floor': 'フロア',
   'shape-line': '一列', 'shape-two-lines': '二列', 'shape-block': 'ブロック', 'shape-arc': '弧', 'shape-circle': '円', 'shape-wedge': 'くさび', 'shape-diagonal': '斜め',
-  'shape-curve': 'カーブ', 'shape-poly': '多角形', 'shape-follow': 'あとをついていく', 'shape-scatter': 'ばらばら', 'shape-company-front': 'カンパニーフロント', 'shape-v': 'V字', 'shape-cross': '十字',
+  'shape-curve': 'カーブ', 'shape-bezier': 'ベジェ曲線', 'shape-spiral': '渦巻き', 'shape-fill': '塗りつぶし', 'shape-polygon': '多角形(輪郭)', 'shape-oval': 'だ円', 'shape-poly': '多角形', 'shape-follow': 'あとをついていく', 'shape-scatter': 'ばらばら', 'shape-company-front': 'カンパニーフロント', 'shape-v': 'V字', 'shape-cross': '十字',
   'pose-attention': '気をつけ', 'pose-rest': '休め', 'pose-wide': 'ワイド', 'pose-cross': 'クロス', 'pose-kneel': '片ひざ', 'pose-kneel2': '両ひざ', 'pose-lunge': 'ランジ', 'pose-crouch': 'しゃがむ', 'pose-toe': 'つま先立ち',
   'step-glide': 'グライド', 'step-back': 'バック', 'step-slide': 'スライド', 'step-jazz': 'ジャズラン', 'step-high': 'ハイステップ', 'step-mark': '足踏み(マークタイム)',
   'carry-play': '演奏', 'carry-right': '右に構える', 'carry-left': '左に構える', 'carry-front': '前に構える', 'carry-diag': '斜めに構える',

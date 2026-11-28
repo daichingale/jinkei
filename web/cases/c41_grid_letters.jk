@@ -1,0 +1,15 @@
+# grid（自分用の格子）と、セットのリハーサル記号・タブ色
+show "grid letters" {
+  field gym
+  grid 1.25 origin 0.5 -0.25 color "#44aa66"
+  section a "A" 4
+  set 1 hold 4 letter A tabcolor "#ff6600" {
+    a : line (-4, 0) -> (4, 0)
+  }
+  set 2 counts 8 letter "B2" {
+    a : circle (0, 0) radius 3
+  }
+  set 3 counts 8 tabcolor "#3366ff" {
+    a : same
+  }
+}

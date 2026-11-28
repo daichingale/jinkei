@@ -681,7 +681,7 @@ function uxPopover(anchor, html, w) {
 window.uxClosePop = closeUxPop;
 
 // ---- 隊形を追加 ----
-const SHAPE_KINDS = [['line', '直線', 'shape-line'], ['arc', '弧', 'shape-arc'], ['circle', '円', 'shape-circle'], ['block', 'ブロック', 'shape-block'], ['curve', '曲線', 'shape-curve'], ['poly', '折れ線', 'shape-poly'], ['follow', 'フォロー', 'shape-follow']];
+const SHAPE_KINDS = [['line', '直線', 'shape-line'], ['arc', '弧', 'shape-arc'], ['circle', '円', 'shape-circle'], ['block', 'ブロック', 'shape-block'], ['curve', '曲線', 'shape-curve'], ['poly', '折れ線', 'shape-poly'], ['follow', 'フォロー', 'shape-follow'], ['bezier', 'ベジェ曲線', 'shape-bezier'], ['oval', 'だ円', 'shape-oval'], ['spiral', '渦巻き', 'shape-spiral'], ['polygon', '多角形（輪郭）', 'shape-polygon'], ['fill', '塗りつぶし', 'shape-fill']];
 function uxOpenPalette(anchor) {
   if (!M || !R) return;
   anchor = anchor || $('addstmt') || $('pset');
