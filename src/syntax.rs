@@ -218,6 +218,16 @@ pub enum Shape {
     Same,
     /// フォロー・ザ・リーダー: 先頭が経路をたどり、後ろの人はその通った道をたどる
     Follow { pts: Vec<PointE>, spacing: Option<Expr> },
+    /// ベジェ曲線: 通過点・制御点を `(始点)(制御1)(制御2)(終点)(制御3)(制御4)(終点)…` の順に（3n+1 個）。弧長で等間隔
+    Bezier(Vec<PointE>),
+    /// 渦巻き: 中心から半径 r0 → r1 へ turns 回転（start 度から。既定 270）。弧長で等間隔
+    Spiral { c: PointE, r0: Expr, r1: Expr, turns: Expr, start: Option<Expr> },
+    /// 塗りつぶし: 閉じた輪郭の内側を格子状の位置で埋める（spacing = 格子の間隔。省略すると人数ぴったりに自動）
+    Fill { pts: Vec<PointE>, spacing: Option<Expr> },
+    /// 閉じた多角形の輪郭に沿って等間隔（最後の点から最初の点へも戻る）
+    Polygon(Vec<PointE>),
+    /// だ円: 半径 rx（横）× ry（縦）。start 度から1周（既定 270）
+    Oval { c: PointE, rx: Expr, ry: Expr, start: Option<Expr> },
     /// 位置は変えず、向き・姿勢・構え・ステップ・動作だけを指定する
     Attr,
 }
@@ -291,6 +301,9 @@ pub struct SetAst {
     pub mark: bool,
     /// サブセット（直前の本セットの下位。名前が空なら 親の名前 + A, B, C… と自動で付く）
     pub sub: bool,
+    /// ページタブ: リハーサル記号（A, B, …）と色
+    pub letter: Option<String>,
+    pub tabcolor: Option<String>,
     pub stmts: Vec<Stmt>,
     pub pos: Pos,
     pub note: Vec<String>,
@@ -322,6 +335,15 @@ pub fn set_display_names(sets: &[SetAst]) -> Vec<String> {
         }
     }
     out
+}
+
+/// 自分用の格子（グリッド・デザイナー）: 間隔 sp、原点 (ox, oy)、色
+#[derive(Debug, Clone)]
+pub struct GridAst {
+    pub sp: f64,
+    pub ox: f64,
+    pub oy: f64,
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -374,6 +396,8 @@ pub struct ShowAst {
     pub stride: Option<f64>,
     /// 見た目（"real" / "illust"）。書かれていなければ None（= real）
     pub look: Option<String>,
+    /// 自分用の格子。書かれていなければ None
+    pub grid: Option<GridAst>,
     pub sections: Vec<SectionAst>,
     pub sets: Vec<SetAst>,
     pub parts: Vec<PartAst>,
@@ -689,6 +713,35 @@ impl Parser {
             }
             "curve" => Shape::Curve(self.points()?),
             "poly" => Shape::Poly(self.points()?),
+            "bezier" => Shape::Bezier(self.points()?),
+            "polygon" => Shape::Polygon(self.points()?),
+            "fill" => {
+                let pts = self.points()?;
+                let spacing = if self.eat_kw("spacing") { Some(self.expr()?) } else { None };
+                Shape::Fill { pts, spacing }
+            }
+            "spiral" => {
+                self.eat_kw("center");
+                let c = self.point()?;
+                self.expect_kw("radius")?;
+                let r0 = self.expr()?;
+                self.expect_kw("to")?;
+                let r1 = self.expr()?;
+                self.expect_kw("turns")?;
+                let turns = self.expr()?;
+                let start = if self.eat_kw("start") { Some(self.expr()?) } else { None };
+                Shape::Spiral { c, r0, r1, turns, start }
+            }
+            "oval" => {
+                self.eat_kw("center");
+                let c = self.point()?;
+                self.expect_kw("radius")?;
+                let rx = self.expr()?;
+                self.expect_kw("by")?;
+                let ry = self.expr()?;
+                let start = if self.eat_kw("start") { Some(self.expr()?) } else { None };
+                Shape::Oval { c, rx, ry, start }
+            }
             "at" => Shape::At(self.point()?),
             "same" | "hold" => Shape::Same,
             "follow" => {
@@ -700,7 +753,7 @@ impl Parser {
                 return Err(Error::at(
                     kp.line,
                     kp.col,
-                    format!("不明な隊形「{}」（line / arc / circle / block / curve / poly / follow / at / same が使えます）", kw),
+                    format!("不明な隊形「{}」（line / arc / circle / block / curve / poly / bezier / spiral / fill / polygon / oval / follow / at / same が使えます）", kw),
                 ))
             }
         })
@@ -855,8 +908,24 @@ impl Parser {
         let mut tempo = None;
         let mut mark = false;
         let mut sub = false;
+        let mut letter = None;
+        let mut tabcolor = None;
         loop {
-            if self.eat_kw("counts") {
+            if self.eat_kw("letter") || self.eat_kw("記号") {
+                letter = Some(match self.cur().tok.clone() {
+                    Tok::Ident(x) | Tok::Str(x) => {
+                        self.bump();
+                        x
+                    }
+                    Tok::Num(v) => {
+                        self.bump();
+                        fmt_num(v)
+                    }
+                    _ => return Err(self.err("letter の後にはリハーサル記号（A など）")),
+                });
+            } else if self.eat_kw("tabcolor") || self.eat_kw("タブ色") {
+                tabcolor = Some(self.string()?);
+            } else if self.eat_kw("counts") {
                 counts = self.num()?;
             } else if self.eat_kw("tempo") {
                 let t = self.num()?;
@@ -898,7 +967,7 @@ impl Parser {
             }
             stmts.push(self.stmt()?);
         }
-        Ok(SetAst { name, counts, hold, tempo, mark, sub, stmts, pos, note, tail, foot })
+        Ok(SetAst { name, counts, hold, tempo, mark, sub, letter, tabcolor, stmts, pos, note, tail, foot })
     }
 
     pub fn show(&mut self) -> Result<ShowAst> {
@@ -918,6 +987,7 @@ impl Parser {
             maxstep: None,
             stride: None,
             look: None,
+            grid: None,
             sections: vec![],
             sets: vec![],
             parts: vec![],
@@ -1007,6 +1077,25 @@ impl Parser {
                     }
                     s.stride = Some(v);
                 }
+                "grid" | "格子" => {
+                    let gp = self.pos();
+                    let sp = self.num()?;
+                    if !(0.1..=50.0).contains(&sp) {
+                        return Err(Error::at(gp.line, gp.col, "grid（格子の間隔）は 0.1〜50 で書いてください（例: grid 1.25 origin 0 0 color \"#44aa66\"）".to_string()));
+                    }
+                    let (mut ox, mut oy, mut color) = (0.0, 0.0, None);
+                    loop {
+                        if self.eat_kw("origin") {
+                            ox = self.num()?;
+                            oy = self.num()?;
+                        } else if self.eat_kw("color") {
+                            color = Some(self.string()?);
+                        } else {
+                            break;
+                        }
+                    }
+                    s.grid = Some(GridAst { sp, ox, oy, color });
+                }
                 "look" | "見た目" => {
                     let lp = self.pos();
                     let name = match self.cur().tok.clone() {
@@ -1080,7 +1169,7 @@ impl Parser {
                     return Err(Error::at(
                         kp.line,
                         kp.col,
-                        format!("不明なキーワード「{}」（field / tempo / section / set / part / clearance / maxstep / stride / look が使えます）", kw),
+                        format!("不明なキーワード「{}」（field / tempo / section / set / part / clearance / maxstep / stride / look / grid が使えます）", kw),
                     ))
                 }
             }

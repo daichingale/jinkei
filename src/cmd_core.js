@@ -432,7 +432,7 @@ function parseSlots(text, ctx) {
   P.gridMode = /1歩ごと|いっぽごと|歩ごと|歩単位|歩(?:の|で)|すてっぷ(?:の)?ぐりっど/.test(n) ? 'step' : /細かい|こまかい|1m|めーとる|細かく|こまかく|fine/.test(n) ? 'fine' : /標準|ふつう|普通|のーまる|normal|粗い|あらい|大きい|5m(?!ぽいんと)|おおまか/.test(n) ? 'normal' : null;
   P.onoff = /(?:消|けし|けす|隠|かく(?!に)|おふ|off|なし|非表示|やめ|外し|はずし|いらない)/.test(n) ? 'off' : /(?:表示|出し|だし|出す|つけ|付け|おん|on|見せ|入れ|いれ|有効)/.test(n) ? 'on' : null;
   P.zoom = /縮小|ちいさく表示|小さく表示|引い|ひい|ずーむあうと|ずーむあうと|離れ|はなれ/.test(n) ? 'out' : /全体|ぜんたい|ふぃっと|ふぃっと|収ま|おさま|ぴったり表示/.test(n) ? 'fit' : /拡大|かくだい|大きく|おおきく|寄|あっぷ|ずーむいん|ずーむいん/.test(n) ? 'in' : null;
-  P.tool = /直線|ちょくせん|らいん|line/.test(n) ? 'line' : /曲線|きょくせん|かーぶ/.test(n) ? 'curve' : /円弧|えんこ|弧|あーく/.test(n) ? 'arc' : /円|えん|さーくる/.test(n) ? 'circle' : /ふぉろー|follow/.test(n) ? 'follow' : /ぶろっく|四角/.test(n) ? 'block' : /選択|せんたく|矢印|やじるし|かーそる|普通の|ふつうの/.test(n) ? 'select' : null;
+  P.tool = /べじぇ|ぺんつーる|bezier/.test(n) ? 'bezier' : /ふりーふぉーむ|ふりーはんど|freeform|手描き|てがき|手書き/.test(n) ? 'freeform' : /塗りつぶし|ぬりつぶし|塗り潰し|ふぃる|fill/.test(n) ? 'fill' : /ぽいんとつーる|ぽいんと(?:を)?(?:置|お)く/.test(n) ? 'point' : /多角形|たかっけい|ぽりごん|polygon/.test(n) ? 'polygon' : /渦|うず|らせん|螺旋|spiral/.test(n) ? 'spiral' : /すぽっとらいと|spotlight/.test(n) ? 'spotlight' : /ぷろふぁいる|profile/.test(n) ? 'profile' : /ないふ|knife/.test(n) ? 'knife' : /ふろーと|float/.test(n) ? 'float' : /とらっく|track/.test(n) ? 'track' : /直線|ちょくせん|らいん|line/.test(n) ? 'line' : /曲線|きょくせん|かーぶ/.test(n) ? 'curve' : /円弧|えんこ|弧|あーく/.test(n) ? 'arc' : /円|えん|さーくる/.test(n) ? 'circle' : /ふぉろー|follow/.test(n) ? 'follow' : /ぶろっく|四角/.test(n) ? 'block' : /選択|せんたく|矢印|やじるし|かーそる|普通の|ふつうの/.test(n) ? 'select' : null;
   // 12) 程度のことば
   P.little = /少し|すこし|ちょっと|ちょい|ほんの|わずか|軽く|かるく|ちょこっと|ちょびっと/.test(n);
   P.much = /かなり|思い切|おもいきっ|ぐっと|たくさん|うんと|大幅|おおはば|めっちゃ|すごく|もっと大きく|ばっと/.test(n);
@@ -598,6 +598,24 @@ const CAT = {
   zoom: {ja: '拡大・縮小・全体表示', grp: '表示', req: ['dir'], ex: '全体を表示して'},
   names: {ja: '名前の表示', grp: '表示', req: ['on'], ex: '名前を出して'},
   tool: {ja: 'ツールを選ぶ', grp: '表示', req: ['tool'], ex: '直線ツールにして'},
+  glue: {ja: 'つなぐ（グルー）', grp: '並べる', req: [], ex: '選んだ人をつなげて'},
+  morph: {ja: 'モーフ（ハンドルで形を整える）', grp: '並べる', req: [], ex: 'モーフで形を整えて'},
+  match_forms: {ja: '前の形に合わせて割り当て', grp: '並べる', req: [], ex: '前の形に合わせて割り当てて'},
+  write_backwards: {ja: '前に書き足す', grp: 'セット', req: [], ex: '今の形の前にセットを書き足して'},
+  select_back: {ja: '選択を戻す', grp: '選ぶ', req: [], ex: '選択を一つ前に戻して'},
+  select_forward: {ja: '選択を進める', grp: '選ぶ', req: [], ex: '選択を一つ先へ進めて'},
+  select_recent: {ja: '最近の選択', grp: '選ぶ', req: [], ex: '最近の選択を出して'},
+  stagger: {ja: 'スタッガー（時間差）', grp: '動かす', req: [], ex: '出発に時間差をつけて'},
+  pace: {ja: 'ペース（歩幅から計算）', grp: '時間', req: [], ex: 'ペースからカウントを決めて'},
+  lengthen: {ja: '移動を長く・短く', grp: '時間', req: [], ex: '移動のカウントを増減したい'},
+  shift_all: {ja: '全員をずらす（全セット）', grp: '動かす', req: [], ex: 'ショー全体をずらして'},
+  seq_push: {ja: '順次プッシュ', grp: '動かす', req: [], ex: '列ごとに順番に出発させて'},
+  counter_march: {ja: 'カウンターマーチ', grp: '動かす', req: [], ex: 'カウンターマーチにして'},
+  gate: {ja: 'ゲート（扉のように回る）', grp: '動かす', req: [], ex: 'ゲートで回して'},
+  grid_design: {ja: '自分の格子', grp: '表示', req: [], ex: '自分の格子を作りたい'},
+  tab_edit: {ja: 'ページタブ（記号・色）', grp: '時間', req: [], ex: 'セットに記号と色をつけたい'},
+  align_grid: {ja: '位置をそろえる', grp: '動かす', req: [], ex: '位置をマス目にそろえて'},
+  adjust_panel: {ja: '押す・微調整パネル', grp: '動かす', req: [], ex: '微調整のパネルを出して'},
   help: {ja: '使い方・検索', grp: 'ヘルプ', req: [], ex: '使い方を教えて'},
   none: {ja: 'わからない', grp: '', req: [], ex: ''}
 };
@@ -655,7 +673,7 @@ const POSE_JA = {attention: '気をつけ', rest: '休め', wide: '足開き', c
 const CARRY_JA = {play: '演奏', right: '右手', left: '左手', front: '正面', diag: '斜め'};
 const STEP_JA = {glide: 'グライド', back: 'バックマーチ', slide: 'スライド', jazz: 'ジャズラン', high: 'ハイステップ'};
 const ACT_JA = {spin: 'スピン', toss: 'トス', swing: 'スイング', rest: 'レスト'};
-const TOOL_JA = {select: '選択', line: '直線', arc: '弧', circle: '円', curve: '曲線', follow: 'フォロー', block: 'ブロック'};
+const TOOL_JA = {select: '選択', line: '直線', arc: '弧', circle: '円', curve: '曲線', follow: 'フォロー', block: 'ブロック', bezier: 'ベジェ曲線', freeform: 'フリーフォーム', fill: '塗りつぶし', point: 'ポイント', polygon: '多角形', spiral: '渦巻き', spotlight: 'スポットライト', profile: 'プロファイル', knife: 'ナイフ', float: 'フロート', track: 'トラック'};
 const GRID_JA = {step: '1歩ごと', fine: '細かい（1m）', normal: '標準'};
 const ARR_KIND = {arrange_line: 'line', arrange_curve: 'curve', arrange_arc: 'arc', arrange_circle: 'circle', arrange_block: 'block', arrange_wedge: 'wedge', arrange_diag: 'diag', arrange_follow: 'follow'};
 
@@ -663,6 +681,7 @@ const RESOLVE = {
   select_all: () => ({}),
   select_none: () => ({}),
   select_invert: () => ({}),
+  glue() { return {}; }, morph() { return {}; }, match_forms() { return {}; }, write_backwards() { return {}; }, select_back() { return {}; }, select_forward() { return {}; }, select_recent() { return {}; }, stagger() { return {}; }, pace() { return {}; }, lengthen() { return {}; }, shift_all() { return {}; }, seq_push() { return {}; }, counter_march() { return {}; }, gate() { return {}; }, grid_design() { return {}; }, tab_edit() { return {}; }, align_grid() { return {}; }, adjust_panel() { return {}; },
   select(P, ctx, o) {
     const t = targetOf(P); o.args.target = t;
     if (!t || !(t.secs || t.ids || t.all || t.nth || t.region || t.parity)) { o.missing.push({slot: 'target', q: 'だれを選びますか？（セクション・番号・前の列など）', choices: secChoices(ctx, 'target')}); return; }
@@ -895,6 +914,24 @@ function describe(intent, args, ctx) {
     case 'zoom': return {in: '拡大表示する', out: '縮小表示する', fit: '全体を表示する'}[args.dir] || '全体を表示する';
     case 'names': return `名前を${args.on ? '表示' : '隠'}する`;
     case 'tool': return `${TOOL_JA[args.tool] || '？'}ツールにする`;
+    case 'glue': return '選んだ人を1つの形につなぐ';
+    case 'morph': return '今の形をハンドルで整えられるようにする（モーフ）';
+    case 'match_forms': return '前の形の並び順に合わせて割り当てる';
+    case 'write_backwards': return '今の形を前に書き足して、新しいセットを作る';
+    case 'select_back': return '選択を一つ前に戻す';
+    case 'select_forward': return '選択を一つ先へ進める';
+    case 'select_recent': return '最近の選択を一覧から選び直す';
+    case 'stagger': return '出発に時間差をつける（スタッガー）パネルを開く';
+    case 'pace': return '歩幅（ペース）からカウント数を決めるパネルを開く';
+    case 'lengthen': return '移動の長さを変えるパネルを開く';
+    case 'shift_all': return 'ショー全体をずらすパネルを開く';
+    case 'seq_push': return '列ごとに順番に出発させる（順次プッシュ）パネルを開く';
+    case 'counter_march': return 'カウンターマーチのパネルを開く';
+    case 'gate': return 'ゲートのパネルを開く';
+    case 'grid_design': return '自分の格子（間隔・原点・色）を決めるパネルを開く';
+    case 'tab_edit': return 'ページタブ（記号・色）のパネルを開く';
+    case 'align_grid': return '位置をマス目や5mポイントにそろえるパネルを開く';
+    case 'adjust_panel': return '押す・微調整（アジャスター）のパネルを開く';
     case 'help': return '使い方・コマンド検索を開く';
     default:
       if (ARR_KIND[intent]) return `${T()}を${{line: '直線', curve: '曲線', arc: '弧', circle: '円', block: 'ブロック', wedge: 'くさび形', diag: '斜め', follow: 'フォロー'}[ARR_KIND[intent]]}に並べる${args.spacing ? '（間隔' + amtJa(args.spacing) + '）' : ''}${args.cols ? '（' + args.cols + '列）' : ''}`;

@@ -1,0 +1,23 @@
+# bezier / spiral / fill / polygon / oval（Pyware 互換の描画ツール）
+show "pyware shapes" {
+  field gym
+  section a "A" 9
+  section b "B" 12
+  section c "C" 10
+  section d "D" 8
+  section e "E" 7
+  set 1 hold 4 {
+    a : bezier (-10, -8) (-4, 4) (4, -12) (10, 0)
+    b : fill (-6, 2) -> (6, 2) -> (6, 9) -> (-6, 9) spacing 2
+    c : spiral (0, -4) radius 1 to 5 turns 1.5
+    d : oval (-8, 6) radius 5 by 2 start 0
+    e : polygon (4, 4) -> (10, 4) -> (7, 10)
+  }
+  set 2 counts 16 {
+    a : bezier (-10, 0) (-6, 6) (-2, 6) (0, 0) (2, -6) (6, -6) (10, 0)
+    b : fill (-5, -5) -> (5, -5) -> (0, 6)
+    c : spiral (0, 0) radius 6 to 1 turns -2 start 90 rotate 20
+    d : oval (0, 0) radius 3 by 8 shift (2, 0)
+    e : polygon (-8, -8) -> (-4, -8) -> (-4, -4) -> (-8, -4)
+  }
+}

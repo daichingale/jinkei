@@ -32,7 +32,7 @@ ok(C.modelReady(), 'モデルが読み込めていません');
 ok(model.policy && model.policy.high > 0.5, 'しきい値がありません');
 ok(model.info && model.info.held && model.info.held.wrong < 0.01, '学習時の保持データで まちがい実行 1% 未満になっていません');
 const intents = C.INTENTS.filter(i => i !== 'none');
-ok(intents.length >= 40 && intents.length <= 70, `行動の数 ${intents.length}`);
+ok(intents.length >= 40 && intents.length <= 100, `行動の数 ${intents.length}`);
 ok(C.INTENTS.includes('none'), 'none（わからない）がありません');
 console.log(`モデル ${(f1.length / 1024).toFixed(0)}KB・行動 ${intents.length} 個（+わからない）・温度 T=${model.T}・しきい値 high=${model.policy.high} margin=${model.policy.margin}`);
 

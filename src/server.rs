@@ -17,6 +17,15 @@ const SC_CORE_JS: &str = include_str!("shortcuts_core.js");
 const SC_JS: &str = include_str!("shortcuts.js");
 const PARADE_JS: &str = include_str!("parade.js");
 const PARADE_UI_JS: &str = include_str!("parade_ui.js");
+// Pyware 3D 相当の機能（音楽との同期・仮想クリニック・レポートと印刷・QR）
+const QR_JS: &str = include_str!("qr.js");
+const CLINIC_JS: &str = include_str!("clinic.js");
+const REPORTS_JS: &str = include_str!("reports.js");
+const AUDIO_SYNC_JS: &str = include_str!("audio_sync.js");
+const PW_UI_JS: &str = include_str!("pyware_ui.js");
+// 描画・選択・編集ツール（Pyware 3D の基本ツール相当）
+const DT_JS: &str = include_str!("drilltools.js");
+const DT_UI_JS: &str = include_str!("drilltools_ui.js");
 const CMD_CORE_JS: &str = include_str!("cmd_core.js");
 const CMD_UI_JS: &str = include_str!("cmd_ui.js");
 /// 日本語で指示する判断AIの重み（tools/train_cmd_ai.js が作る。約 290KB）
@@ -33,6 +42,13 @@ pub fn editor_page() -> String {
         .replace("__UX_CORE__", UX_CORE_JS)
         .replace("__FIELD2D__", FIELD2D_JS)
         .replace("__PRINTER__", PRINTER_JS)
+        .replace("__QR__", QR_JS)
+        .replace("__CLINIC__", CLINIC_JS)
+        .replace("__REPORTS__", REPORTS_JS)
+        .replace("__AUDIO_SYNC__", AUDIO_SYNC_JS)
+        .replace("__PW_UI__", PW_UI_JS)
+        .replace("__DT__", DT_JS)
+        .replace("__DT_UI__", DT_UI_JS)
         .replace("__MOTION__", crate::output::MOTION_JS)
         .replace("__SC_CORE__", SC_CORE_JS)
         .replace("__UX__", UX_JS)

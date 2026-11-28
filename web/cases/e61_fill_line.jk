@@ -1,0 +1,6 @@
+show "bad fill" {
+  section a "A" 4
+  set 1 {
+    a : fill (0, 0) -> (4, 0) -> (8, 0)
+  }
+}

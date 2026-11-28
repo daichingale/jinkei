@@ -490,23 +490,53 @@ pub fn render_wav(show: &Show, sample_rate: u32) -> Vec<u8> {
 /// 動画に混ぜる一時 WAV。消えるときにファイルも消す
 pub struct TempWav {
     pub path: String,
+    /// true なら消さない（--music で渡された本物の曲のファイル）
+    pub keep: bool,
 }
 
 impl Drop for TempWav {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        if !self.keep {
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
+}
+
+/// 動画に混ぜる実際の曲（`--music FILE`）。(ファイル, 曲のどこがショーの頭か（秒）)
+static MUSIC: std::sync::Mutex<Option<(String, f64)>> = std::sync::Mutex::new(None);
+
+/// 合成した part の音のかわりに、曲のファイルを混ぜる。offset = 曲の何秒目がショーの頭（カウント0）か。負なら曲はその分あとから始まる
+pub fn set_music(path: Option<String>, offset: f64) {
+    *MUSIC.lock().unwrap() = path.map(|p| (p, offset));
+}
+
+/// 曲を使うか
+pub fn has_music() -> bool {
+    MUSIC.lock().unwrap().is_some()
 }
 
 /// 動画に混ぜる音声: (一時WAV, ffmpeg の -af に渡すフィルタ)。part に音符がなければ None。
 /// speed != 1 のときは atempo で時間を縮める/伸ばす（音程は変わらない）
 pub fn mux_track(show: &Show, speed: f64) -> Option<(TempWav, String)> {
-    if !show.parts.iter().any(|p| !p.notes.is_empty()) {
+    let music = MUSIC.lock().unwrap().clone();
+    if music.is_none() && !show.parts.iter().any(|p| !p.notes.is_empty()) {
         return None;
     }
     let p = std::env::temp_dir().join(format!("jinkei_audio_{}_{}.wav", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0)));
-    std::fs::write(&p, render_wav(show, 48000)).ok()?;
     let mut f: Vec<String> = vec![];
+    let wav = if let Some((file, off)) = &music {
+        // 曲の頭を切る（offset > 0）か、無音を足して遅らせる（offset < 0）。そのあと速さを合わせる
+        if *off > 1e-6 {
+            f.push(format!("atrim=start={:.4}", off));
+            f.push("asetpts=PTS-STARTPTS".into());
+        } else if *off < -1e-6 {
+            f.push(format!("adelay={}:all=1", (-off * 1000.0).round() as i64));
+        }
+        TempWav { path: file.clone(), keep: true }
+    } else {
+        std::fs::write(&p, render_wav(show, 48000)).ok()?;
+        TempWav { path: p.to_string_lossy().into_owned(), keep: false }
+    };
     let mut s = speed;
     // atempo は 1 回で 0.5〜100。範囲外は重ねる
     while s < 0.5 - 1e-9 {
@@ -522,5 +552,5 @@ pub fn mux_track(show: &Show, speed: f64) -> Option<(TempWav, String)> {
     }
     // 動画のほうが長いので、無音で埋めて動画の長さに合わせる
     f.push("apad".into());
-    Some((TempWav { path: p.to_string_lossy().into_owned() }, f.join(",")))
+    Some((wav, f.join(",")))
 }

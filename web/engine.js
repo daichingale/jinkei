@@ -717,6 +717,35 @@ class Parser {
       }
       case 'curve': return { k: 'curve', pts: this.points() };
       case 'poly': return { k: 'poly', pts: this.points() };
+      case 'bezier': return { k: 'bezier', pts: this.points() };
+      case 'polygon': return { k: 'polygon', pts: this.points() };
+      case 'fill': {
+        const pts = this.points();
+        const spacing = this.eatKw('spacing') ? this.expr() : null;
+        return { k: 'fill', pts, spacing };
+      }
+      case 'spiral': {
+        this.eatKw('center');
+        const c = this.point();
+        this.expectKw('radius');
+        const r0 = this.expr();
+        this.expectKw('to');
+        const r1 = this.expr();
+        this.expectKw('turns');
+        const turns = this.expr();
+        const start = this.eatKw('start') ? this.expr() : null;
+        return { k: 'spiral', c, r0, r1, turns, start };
+      }
+      case 'oval': {
+        this.eatKw('center');
+        const c = this.point();
+        this.expectKw('radius');
+        const rx = this.expr();
+        this.expectKw('by');
+        const ry = this.expr();
+        const start = this.eatKw('start') ? this.expr() : null;
+        return { k: 'oval', c, rx, ry, start };
+      }
       case 'at': return { k: 'at', p: this.point() };
       case 'same': case 'hold': return { k: 'same' };
       case 'follow': {
@@ -725,7 +754,7 @@ class Parser {
         return { k: 'follow', pts, spacing };
       }
       default:
-        throw at_(kp.line, kp.col, `不明な隊形「${kw}」（line / arc / circle / block / curve / poly / follow / at / same が使えます）`);
+        throw at_(kp.line, kp.col, `不明な隊形「${kw}」（line / arc / circle / block / curve / poly / bezier / spiral / fill / polygon / oval / follow / at / same が使えます）`);
     }
   }
 
@@ -812,9 +841,15 @@ class Parser {
     const pos = this.pos();
     // 名前は省略できる（サブセットのときだけ）: `set sub counts 8 { ... }` → 親の名前 + A, B, C…
     const name = (this.isKw('sub') || this.isKw('サブ')) ? '' : this.name();
-    let counts = 0, hold = 0, tempo = null, mark = false, sub = false;
+    let counts = 0, hold = 0, tempo = null, mark = false, sub = false, letter = null, tabcolor = null;
     for (;;) {
-      if (this.eatKw('counts')) counts = this.num();
+      if (this.eatKw('letter') || this.eatKw('記号')) {
+        const t = this.cur();
+        if (t.t === 'id' || t.t === 'str') { this.bump(); letter = String(t.v); }
+        else if (t.t === 'num') { this.bump(); letter = fmtNum(t.v); }
+        else throw this.err('letter の後にはリハーサル記号（A など）');
+      } else if (this.eatKw('tabcolor') || this.eatKw('タブ色')) tabcolor = this.string();
+      else if (this.eatKw('counts')) counts = this.num();
       else if (this.eatKw('tempo')) {
         const t = this.num();
         if (t <= 0) throw this.err('tempo は正の数にしてください');
@@ -836,7 +871,7 @@ class Parser {
       if (this.cur().t === 'eof') throw this.err("'}' で閉じられていません");
       stmts.push(this.stmt());
     }
-    return { name, counts, hold, tempo, mark, sub, stmts, pos, note, tail, foot };
+    return { name, counts, hold, tempo, mark, sub, letter, tabcolor, stmts, pos, note, tail, foot };
   }
 
   show() {
@@ -846,7 +881,7 @@ class Parser {
     this.expectSym('{');
     const s = {
       header, settings_notes: [], foot: [], field_given: false, name,
-      field: { k: 'gym', w: 30, d: 30 }, tempo: 120, clearance: null, maxstep: null, stride: null, look: null, sections: [], sets: [], parts: [],
+      field: { k: 'gym', w: 30, d: 30 }, tempo: 120, clearance: null, maxstep: null, stride: null, look: null, grid: null, sections: [], sets: [], parts: [],
     };
     const t0 = this.tail();
     if (t0 !== null) s.settings_notes.push(t0);
@@ -894,6 +929,19 @@ class Parser {
           const v = this.num();
           if (!(v >= 20.0 && v <= 150.0)) throw at_(sp.line, sp.col, 'stride（1歩の長さ）は 20〜150 cm で書いてください（例: stride 62.5）');
           s.stride = v; break;
+        }
+        case 'grid': case '格子': {
+          const gp = this.cur();
+          const sp = this.num();
+          if (!(sp >= 0.1 && sp <= 50.0)) throw at_(gp.line, gp.col, 'grid（格子の間隔）は 0.1〜50 で書いてください（例: grid 1.25 origin 0 0 color "#44aa66"）');
+          let ox = 0, oy = 0, color = null;
+          for (;;) {
+            if (this.eatKw('origin')) { ox = this.num(); oy = this.num(); }
+            else if (this.eatKw('color')) color = this.string();
+            else break;
+          }
+          s.grid = { sp, ox, oy, color };
+          break;
         }
         case 'look': case '見た目': {
           const lt = this.cur();
@@ -946,7 +994,7 @@ class Parser {
           break;
         }
         default:
-          throw at_(kp.line, kp.col, `不明なキーワード「${kw}」（field / tempo / section / set / part / clearance / maxstep / stride / look が使えます）`);
+          throw at_(kp.line, kp.col, `不明なキーワード「${kw}」（field / tempo / section / set / part / clearance / maxstep / stride / look / grid が使えます）`);
       }
       if (!isItem) {
         const t = this.tail();
@@ -1229,6 +1277,120 @@ function gResample(pts, n) {
     out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
   }
   return out;
+}
+function gResampleClosed(pts, n) {
+  if (pts.length === 1) { const o = []; for (let i = 0; i < n; i++) o.push(pts[0]); return o; }
+  const ring = pts.concat([pts[0]]);
+  const cum = [0.0];
+  for (let i = 0; i + 1 < ring.length; i++) {
+    const w0 = ring[i], w1 = ring[i + 1];
+    const d = Math.sqrt((w1[0] - w0[0]) * (w1[0] - w0[0]) + (w1[1] - w0[1]) * (w1[1] - w0[1]));
+    cum.push(cum[cum.length - 1] + d);
+  }
+  const total = cum[cum.length - 1];
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const target = total * i / n;
+    let lo = 0, hi = cum.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < target) lo = mid + 1; else hi = mid; }
+    let j = Math.min(Math.max(lo, 1), ring.length - 1);
+    while (j > 1 && cum[j - 1] > target) j--;
+    const seg = cum[j] - cum[j - 1];
+    const t = seg > 0.0 ? (target - cum[j - 1]) / seg : 0.0;
+    const a = ring[j - 1], b = ring[j];
+    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+  }
+  return out;
+}
+/** ベジェ曲線（3次。点は 3n+1 個）。点の数が合わなければ null */
+function gBezier(pts, n) {
+  if (pts.length < 4 || (pts.length - 1) % 3 !== 0) return null;
+  const K = 200, dense = [];
+  for (let s = 0; s < (pts.length - 1) / 3; s++) {
+    const p0 = pts[3 * s], p1 = pts[3 * s + 1], p2 = pts[3 * s + 2], p3 = pts[3 * s + 3];
+    for (let k = 0; k < K; k++) {
+      const t = k / K, u = 1.0 - t;
+      const a = u * u * u, b = 3.0 * u * u * t, c = 3.0 * u * t * t, d = t * t * t;
+      dense.push([a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]]);
+    }
+  }
+  dense.push(pts[pts.length - 1]);
+  return gResample(dense, n);
+}
+function gSpiral(c, r0, r1, turns, start, n) {
+  const m = Math.trunc(Math.max(400.0, 200.0 * Math.ceil(Math.abs(turns))));
+  const dense = [];
+  for (let i = 0; i <= m; i++) {
+    const t = i / m;
+    const r = r0 + (r1 - r0) * t;
+    const a = toRad(start + 360.0 * turns * t);
+    dense.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]);
+  }
+  return gResample(dense, n);
+}
+function gOval(c, rx, ry, start, n) {
+  const M = 720, dense = [];
+  for (let i = 0; i < M; i++) {
+    const a = toRad(start + 360.0 * i / M);
+    dense.push([c[0] + rx * Math.cos(a), c[1] + ry * Math.sin(a)]);
+  }
+  return gResampleClosed(dense, n);
+}
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  let t = l2 > 0.0 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2 : 0.0;
+  t = Math.min(Math.max(t, 0.0), 1.0);
+  return dist(p, [a[0] + dx * t, a[1] + dy * t]);
+}
+function inPoly(p, poly) {
+  const m = poly.length;
+  let inside = false;
+  for (let i = 0; i < m; i++) {
+    const a = poly[i], b = poly[(i + 1) % m];
+    if (segDist(p, a, b) < 1e-9) return true;
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+function polyArea(poly) {
+  let a = 0.0;
+  for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  return Math.abs(a) / 2.0;
+}
+function fillLattice(poly, s) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of poly) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const nx = Math.floor((x1 - x0) / s + 1e-9) + 1, ny = Math.floor((y1 - y0) / s + 1e-9) + 1;
+  const ox = x0 + ((x1 - x0) - (nx - 1) * s) / 2.0, oy = y0 + ((y1 - y0) - (ny - 1) * s) / 2.0;
+  const v = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const p = [ox + i * s, oy + j * s]; if (inPoly(p, poly)) v.push(p); }
+  return v;
+}
+/** 塗りつぶし。失敗すると文字列（エラーメッセージ）を返す */
+function gFill(poly, spacing, n) {
+  if (poly.length < 3) return 'fill は3点以上の輪郭が必要です';
+  const area = polyArea(poly);
+  if (area <= 1e-9) return 'fill の輪郭が閉じた面になっていません（3点が一直線です）';
+  if (spacing !== null && spacing <= 0.0) return 'fill の spacing は正の数にしてください';
+  let s = spacing !== null ? spacing : Math.sqrt(area / Math.max(n, 1)) * 1.2;
+  let pts = fillLattice(poly, s);
+  let tries = 0;
+  while (pts.length < n) {
+    s *= 0.995;
+    pts = fillLattice(poly, s);
+    tries++;
+    if (tries > 4000 || s < 1e-3) return 'fill: 輪郭が小さすぎて人数ぶんの位置が取れません';
+  }
+  if (pts.length > n) {
+    const c = centroid(pts);
+    const idx = pts.map((_, i) => i);
+    const dd = pts.map((p) => dist(p, c));
+    idx.sort((a, b) => (dd[a] < dd[b] ? -1 : dd[a] > dd[b] ? 1 : a - b));
+    const keep = idx.slice(0, n).sort((a, b) => a - b);
+    pts = keep.map((i) => pts[i]);
+  }
+  return pts;
 }
 function gCurve(pts, n) {
   if (pts.length < 3) return gResample(pts, n);
@@ -1939,7 +2101,19 @@ function buildSetBody(bc, k, prevSet) {
           break;
         }
         case 'block': handles = [h('c', pt(sh.c))]; break;
-        case 'curve': case 'poly': case 'follow': {
+        case 'spiral': {
+          const c = pt(sh.c), r0 = ev(sh.r0), r1 = ev(sh.r1), turns = ev(sh.turns);
+          const s0 = sh.start !== null ? ev(sh.start) : 270.0;
+          const atd = (r, deg) => [c[0] + r * Math.cos(toRad(deg)), c[1] + r * Math.sin(toRad(deg))];
+          handles = [h('c', c), h('r0', atd(r0, s0)), h('r', atd(r1, s0 + 360.0 * turns))];
+          break;
+        }
+        case 'oval': {
+          const c = pt(sh.c), rx = ev(sh.rx), ry = ev(sh.ry);
+          handles = [h('c', c), h('rx', [c[0] + rx, c[1]]), h('ry', [c[0], c[1] + ry])];
+          break;
+        }
+        case 'curve': case 'poly': case 'follow': case 'bezier': case 'polygon': case 'fill': {
           handles = [];
           sh.pts.forEach((p, i) => { const x = ev(p[0]); handles.push([`p${i}`, x, ev(p[1])]); });
           break;
@@ -1953,7 +2127,7 @@ function buildSetBody(bc, k, prevSet) {
       // 空き: 席数 = 人数 + 空きの数。席の並びは変えず、空けた席だけ取り除く
       const skips = st.skip;
       if (skips.length) {
-        if (['at', 'same', 'follow', 'attr'].includes(sh.k)) throw at_(st.pos.line, st.pos.col, 'skip（空き）は line / arc / circle / block / curve / poly の隊形で使えます');
+        if (['at', 'same', 'follow', 'attr'].includes(sh.k)) throw at_(st.pos.line, st.pos.col, 'skip（空き）は line / arc / circle / block / curve / poly / bezier / spiral / fill / polygon / oval の隊形で使えます');
         const total = g + skips.length;
         const bad = skips.find((x) => x > total);
         if (bad !== undefined) throw at_(st.pos.line, st.pos.col, `skip（空き）の席 ${bad} が席数（${g}人 + 空き${skips.length} = ${total}）を超えています`);
@@ -1980,6 +2154,26 @@ function buildSetBody(bc, k, prevSet) {
         }
         case 'curve': spots = gCurve(sh.pts.map(pt), gt); break;
         case 'poly': spots = gResample(sh.pts.map(pt), gt); break;
+        case 'bezier': {
+          const v = sh.pts.map(pt);
+          spots = gBezier(v, gt);
+          if (spots === null) throw at_(st.pos.line, st.pos.col, `bezier の点は 3n+1 個（始点・制御2・終点…）で書いてください（今は ${v.length} 個）`);
+          break;
+        }
+        case 'polygon': {
+          const v = sh.pts.map(pt);
+          if (v.length < 3) throw at_(st.pos.line, st.pos.col, 'polygon は3点以上で書いてください');
+          spots = gResampleClosed(v, gt);
+          break;
+        }
+        case 'fill': {
+          const r = gFill(sh.pts.map(pt), sh.spacing !== null ? ev(sh.spacing) : null, gt);
+          if (typeof r === 'string') throw at_(st.pos.line, st.pos.col, r);
+          spots = r;
+          break;
+        }
+        case 'spiral': spots = gSpiral(pt(sh.c), ev(sh.r0), ev(sh.r1), ev(sh.turns), sh.start !== null ? ev(sh.start) : 270.0, gt); break;
+        case 'oval': spots = gOval(pt(sh.c), ev(sh.rx), ev(sh.ry), sh.start !== null ? ev(sh.start) : 270.0, gt); break;
         case 'at':
           if (g !== 1) throw at_(st.pos.line, st.pos.col, `at は1人用です（${g}人指定されています）`);
           spots = [pt(sh.p)];
@@ -2518,7 +2712,10 @@ function shapeModel(s) {
     case 'arc': return { kind: 'arc', c: ptS(s.c), r: exprStr(s.r), a1: exprStr(s.a1), a2: exprStr(s.a2) };
     case 'circle': return { kind: 'circle', c: ptS(s.c), r: exprStr(s.r), start: oe(s.start) };
     case 'block': return { kind: 'block', c: ptS(s.c), cols: exprStr(s.cols), spacing: oe(s.spacing), rows: oe(s.rowsp) };
-    case 'curve': case 'poly': return { kind: s.k, pts: s.pts.map(ptS) };
+    case 'curve': case 'poly': case 'bezier': case 'polygon': return { kind: s.k, pts: s.pts.map(ptS) };
+    case 'fill': return { kind: 'fill', pts: s.pts.map(ptS), spacing: oe(s.spacing) };
+    case 'spiral': return { kind: 'spiral', c: ptS(s.c), r0: exprStr(s.r0), r1: exprStr(s.r1), turns: exprStr(s.turns), start: oe(s.start) };
+    case 'oval': return { kind: 'oval', c: ptS(s.c), rx: exprStr(s.rx), ry: exprStr(s.ry), start: oe(s.start) };
     case 'at': return { kind: 'at', p: ptS(s.p) };
     case 'same': return { kind: 'same' };
     case 'attr': return { kind: 'attr' };
@@ -2562,10 +2759,11 @@ function modelJson(a) {
     maxstep: a.maxstep === null ? null : fmtNum(a.maxstep),
     stride: a.stride === null ? null : fmtNum(a.stride),
     look: a.look || null,
+    grid: a.grid ? { sp: Number(fmtNum(a.grid.sp)), ox: Number(fmtNum(a.grid.ox)), oy: Number(fmtNum(a.grid.oy)), color: a.grid.color } : null,
     sections: a.sections.map((s) => ({ id: s.id, label: s.label, n: s.n, color: s.color, instrument: s.instrument, note: s.note.slice(), tail: s.tail })),
     sets: a.sets.map((s) => ({
       name: s.name, counts: Number(fmtNum(s.counts)), hold: Number(fmtNum(s.hold)),
-      tempo: s.tempo === null ? null : fmtNum(s.tempo), mark: s.mark, sub: s.sub,
+      tempo: s.tempo === null ? null : fmtNum(s.tempo), mark: s.mark, sub: s.sub, letter: s.letter, tabcolor: s.tabcolor,
       note: s.note.slice(), tail: s.tail, foot: s.foot.slice(), line: s.pos.line,
       stmts: s.stmts.map(stmtModel),
     })),

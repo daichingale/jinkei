@@ -158,7 +158,7 @@ async function stabilize(cur, want, R0, D, opts, Rc) {
 
 // 空き（skip）: 抜けた人の席を空けて、隊形そのものは変えない（個別の位置を増やさずに、ほかの人をその場に残す）
 // 対象は line / arc / circle / block / curve / poly の文。same・follow・at は席の概念がないので、あとで個別に固定する
-const SKIP_SHAPES = new Set(['line', 'arc', 'circle', 'block', 'curve', 'poly']);
+const SKIP_SHAPES = new Set(['line', 'arc', 'circle', 'block', 'curve', 'poly', 'bezier', 'polygon', 'fill', 'spiral', 'oval']);
 function applySkips(cur, base, R0, removeIds) {
   const D = R0.data, rm = new Set(removeIds);
   let n = 0;
@@ -553,7 +553,7 @@ function formationStmts(items, pinfo, o) {
   return {stmts: items.map(x => mk(x.id, {kind: 'at', p: [num6(x.p[0]), num6(x.p[1])]})), shaped: false};
 }
 
-const SPLITTABLE = new Set(['line', 'arc', 'circle', 'block', 'curve', 'poly', 'at']);
+const SPLITTABLE = new Set(['line', 'arc', 'circle', 'block', 'curve', 'poly', 'bezier', 'polygon', 'fill', 'spiral', 'oval', 'at']);
 const freeSetName = (names, base) => { const have = new Set(names); for (const suf of ['b', 'c', 'd', 'e', 'f', 'g', 'h']) if (!have.has(base + suf)) return base + suf; let i = 2; while (have.has(`${base}_${i}`)) i++; return `${base}_${i}`; };
 const cleanStmt = st => Object.assign(st, {note: [], tail: null, line: 0});
 // 組み立てた A・B が、元の動きと同じ終わりの位置になっているか。ずれた文は「席の順に人を並べて assign keep」にして直す
@@ -737,7 +737,9 @@ function mirrorStmt(st) {
     case 'arc': s.c = ptX(s.c); s.a1 = flipAng(s.a1); s.a2 = flipAng(s.a2); break;
     case 'circle': s.c = ptX(s.c); if (s.start != null && s.start !== '') s.start = flipAng(s.start); else s.start = '270'.replace('270', num6(180 - 270)); break;
     case 'block': s.c = ptX(s.c); break;
-    case 'curve': case 'poly': case 'follow': s.pts = s.pts.map(ptX); break;
+    case 'curve': case 'poly': case 'follow': case 'bezier': case 'polygon': case 'fill': s.pts = s.pts.map(ptX); break;
+    case 'spiral': s.c = ptX(s.c); s.start = flipAng(s.start == null || s.start === '' ? '0' : s.start); s.turns = negA(s.turns); break;
+    case 'oval': s.c = ptX(s.c); s.start = flipAng(s.start == null || s.start === '' ? '0' : s.start); break;
     case 'at': s.p = ptX(s.p); break;
     default: break;
   }

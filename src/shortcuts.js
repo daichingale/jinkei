@@ -322,9 +322,9 @@ def('home', 'はじめに画面を開く', 'gen', [], {icon: 'home', kw: 'はじ
 def('preview', '2D/3Dプレビューを開く', 'gen', [], {icon: 'eye3d', kw: 'ぷれびゅー preview 3d 3でぃー みる', need: 'show', run: () => { $('preview').click(); }});
 def('video', '3D動画を書き出す', 'gen', [], {icon: 'video', kw: 'どうが video mp4 かきだし export れこーど', need: 'show', run: () => { $('video').click(); }});
 // ツール
-for (const [id, name, key, , ] of TOOLS) {
-  const nm = {select: '選択ツール', line: '直線ツール', arc: '弧ツール', circle: '円ツール', curve: '曲線ツール', follow: 'フォローツール', block: 'ブロックツール'}[id] || name;
-  const kw = {select: 'せんたく select かーそる', line: 'ちょくせん line せん', arc: 'こ arc えんこ', circle: 'えん circle まる', curve: 'きょくせん curve かーぶ', follow: 'ふぉろー follow ふぉろーざりーだー', block: 'ぶろっく block ほうけい しかく'}[id] || '';
+for (const [id, name, key, , nameLong, kwExtra] of TOOLS) {
+  const nm = nameLong || {select: '選択ツール', line: '直線ツール', arc: '弧ツール', circle: '円ツール', curve: '曲線ツール', follow: 'フォローツール', block: 'ブロックツール'}[id] || name;
+  const kw = {select: 'せんたく select かーそる', line: 'ちょくせん line せん', arc: 'こ arc えんこ', circle: 'えん circle まる', curve: 'きょくせん curve かーぶ', follow: 'ふぉろー follow ふぉろーざりーだー', block: 'ぶろっく block ほうけい しかく'}[id] || kwExtra || '';
   def('tool-' + id, nm, 'tool', [key.toLowerCase()], {icon: id, kw: kw + ' つーる tool', need: 'show', run: () => { setTool(id); }});
 }
 // 選ぶ
@@ -707,6 +707,11 @@ def('paste-sets-mirror', '左右反転してセットを貼り付け', 'set', ['
 def('dup-sets', 'セットを複製（選んだセットの後ろに）', 'set', [], {icon: 'newset', kw: 'せっと ふくせい ぶろっく duplicate sets', need: 'show', run: () => { dupSetsOp(); }});
 def('mirror-sets', 'セットを左右反転', 'set', [], {icon: 'fliph', kw: 'せっと はんてん さゆう みらー flip mirror sets', need: 'show', run: () => { mirrorSetsOp(); }});
 def('paste-options', '位置の貼り付けオプション…（反転・複数セット・形として）', 'mem', ['Mod+Alt+V'], {icon: 'paste', kw: 'いち はりつけ おぷしょん はんてん ぜんご さゆう かたち かたちとして ふくすう いっかつ paste options shape', need: 'show', run: () => { openPastePop(); }});
+
+// PYWARE-HOOK: src/pyware_ui.js が、クリニック・音楽・レポートなどの操作をこの表に足す（キー割り当て・コマンド検索・一覧に出る）
+if (window.jkPwActions) window.jkPwActions(def, (id, name) => { GROUPS.push([id, name]); GNAME[id] = name; });
+// DRILLTOOLS-HOOK: src/drilltools_ui.js が、描画・選択・編集ツールの操作をこの表に足す
+if (window.jkDtActions) window.jkDtActions(def, IC);
 
 // ================= キーの割り当て（既定 + 保存した変更） =================
 const DEFAULTS = Object.fromEntries(ACTIONS.map(a => [a.id, a.keys.slice()]));
