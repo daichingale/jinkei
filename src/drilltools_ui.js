@@ -795,7 +795,7 @@ css.textContent = `
 .mp #tools.dtgrid{display:flex;overflow-x:auto;overflow-y:hidden;max-height:none;max-width:100%}
 .mp #tools.dtgrid button{flex:none}
 .mp #dtopt{top:auto;bottom:6px;max-width:96%}
-.mp .dtc{min-height:40px;min-width:40px;padding:2px 12px}
+.mp .dtc{min-height:44px;min-width:44px;padding:2px 12px}
 .mp #dtpanel .dtr input,.mp #dtpanel .dtr select{min-height:42px;font-size:16px}
 .mp #dtpanel .dtb2,.mp #dtpanel .dtmi{min-height:44px}
 `;

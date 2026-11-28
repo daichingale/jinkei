@@ -2,13 +2,14 @@
 """スマホ表示の通し検証（Playwright / Chromium）。
 使い方: python3 tests/mobile_e2e.py URL [出力プレフィックス]   例) python3 tests/mobile_e2e.py http://localhost:8000/ /tmp/mb
 URL は `node tools/build_browser_app.js` の単体 HTML（file://）でも、docs/ を `python3 -m http.server` で配った URL でもよい。
-合格条件: ページエラーなし・横スクロールなし・タップ対象が 40px 以上（画面ごとに点検）。 終了コード 0 = 合格。
+合格条件: ページエラーなし・横スクロールなし・タップ対象が 44px 以上（画面ごとに点検）・下のドック（44px 以上・画面内）・ルーペ・長押し・キーボード・fps。 終了コード 0 = 合格。
+環境変数: ONLY=端末名の一部 / SKIP_PERF=1（fps の測定を省く）
 """
-import sys, json
+import sys, json, os
 from playwright.sync_api import sync_playwright
 ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox']
 URL = sys.argv[1]; OUT = sys.argv[2] if len(sys.argv) > 2 else '/tmp/mb'
-DEVICES = [('iPhone 13', ''), ('Pixel 7', ''), ('iPhone SE', ''), ('iPhone 13 landscape', '')]
+DEVICES = [('iPhone 13', ''), ('Pixel 7', ''), ('iPhone 8', ''), ('iPhone SE', ''), ('iPhone 13 landscape', '')]
 SMALL_JS = """() => {
   const out = [], vw = innerWidth, vh = innerHeight;
   const sel = 'button,a[href],select,input:not([type=hidden]),summary,textarea,[role=button],[role=tab],[role=menuitem],.tlb,.ux-item,.fcard,.wcard';
@@ -22,7 +23,7 @@ SMALL_JS = """() => {
     if (e.matches('select,input') && e.closest('label') && e.closest('label').getBoundingClientRect().height >= 40) continue;
     const top = document.elementFromPoint(Math.min(vw - 1, Math.max(0, r.left + r.width / 2)), Math.min(vh - 1, Math.max(0, r.top + r.height / 2)));
     if (!top || !(top === e || e.contains(top) || top.contains(e))) continue;   // 他の物に隠れている
-    if (Math.min(r.width, r.height) < 40) out.push((e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\\s+/)[0] : '')) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' "' + (e.textContent || e.title || e.getAttribute('aria-label') || '').trim().slice(0, 14) + '"');
+    if (Math.min(r.width, r.height) < 43.5) out.push((e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\\s+/)[0] : '')) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' "' + (e.textContent || e.title || e.getAttribute('aria-label') || '').trim().slice(0, 14) + '"');
   }
   return out;
 }"""
@@ -31,7 +32,7 @@ def check(pg, label, errs):
     ov = pg.evaluate("[document.scrollingElement.scrollWidth, innerWidth, document.body.scrollWidth]")
     small = pg.evaluate(SMALL_JS)
     if ov[0] > ov[1] + 0 or ov[2] > ov[1] + 0: fails.append(f'{label}: 横スクロール {ov}')
-    for s in small[:8]: fails.append(f'{label}: 小さいタップ対象 {s}')
+    for s in [x for x in small if not x.startswith('#mbgrab')][:8]: fails.append(f'{label}: 小さいタップ対象 {s}')   # #mbgrab はシートの取っ手（タブの列も引ける）
     return ov, small
 def run(p, dev):
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=ARGS)
@@ -78,7 +79,8 @@ def run(p, dev):
     pg.evaluate("jkSheet.set('peek',false)"); pg.wait_for_timeout(400)
     if pg.evaluate("document.querySelectorAll('#toasts .toast').length") > 1: fails.append(dev + ': トーストが2つ以上同時に出ている')
     tb = pg.evaluate("(()=>{const t=document.querySelector('#toasts .toast');if(!t)return null;const r=t.getBoundingClientRect();return [r.top,r.bottom]})()")
-    if tb and tb[1] > 160: fails.append(dev + f': トーストが上部に出ていない {tb}')
+    dkt = pg.evaluate("document.getElementById('mbdock').getBoundingClientRect().top")
+    if tb and (tb[1] > dkt + 1 and not dev.endswith('landscape')): fails.append(dev + f': トーストがドックに重なる {tb} dock={dkt}')
     shot('04_main'); check(pg, dev + ' main', errs)
     # 3 field touch
     def vis(i): return pg.evaluate("(()=>{const e=dotEls[%d];if(!e)return false;const r=e.getBoundingClientRect();const t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return t===e})()" % i)
@@ -91,8 +93,97 @@ def run(p, dev):
     d0 = center(f'dotEls[{I1}]'); drag(d0[0], d0[1], d0[0] + 24, d0[1] - 24); pg.wait_for_timeout(500)
     assert pg.evaluate("JSON.stringify(R.data.sets[0].pos)") != before or pg.evaluate("undoStack.length") > 0, 'ドラッグで動かせない'
     # empty tap deselect
-    cv = pg.evaluate("(()=>{const r=document.querySelector('#svg').getBoundingClientRect();return [r.left+10,r.top+30]})()")
+    cv = pg.evaluate("(()=>{const r=document.querySelector('#svg').getBoundingClientRect();return [r.left+8,r.top+r.height*0.55]})()")
     tap(*cv); pg.wait_for_timeout(300); assert pg.evaluate("sel.size") == 0, '空きタップで選択が外れない'
+    # 6a 下のドック: 大きさ・画面内・ツール切替・最近使ったツール・長押しの説明
+    if not dev.endswith('landscape'):
+        dk = pg.evaluate("[...document.querySelectorAll('#mbdock .dk')].filter(b=>b.offsetWidth).map(b=>{const r=b.getBoundingClientRect();return [b.id||b.className,r.width,r.height,r.left,r.right,r.bottom]})")
+        vw, vh = pg.viewport_size['width'], pg.viewport_size['height']
+        if len(dk) < 6: fails.append(f'{dev}: ドックのボタンが足りない {len(dk)}')
+        for nm, w, h, l, r_, bt in dk:
+            if w < 43.9 or h < 43.9: fails.append(f'{dev}: ドックのボタンが小さい {nm} {w:.0f}x{h:.0f}')
+            if l < -0.5 or r_ > vw + 0.5 or bt > vh + 0.5: fails.append(f'{dev}: ドックが画面からはみ出す {nm}')
+    else:
+        dk = pg.evaluate("[...document.querySelectorAll('#mbdock .dk')].filter(b=>b.offsetWidth).map(b=>{const r=b.getBoundingClientRect();return [b.id||b.className,r.width,r.height,r.bottom]})")
+        for nm, w, h, bt in dk:
+            if w < 43.9 or h < 43.9: fails.append(f'{dev}: ドックのボタンが小さい {nm} {w:.0f}x{h:.0f}')
+    r1 = center("document.getElementById('mbt-r1')"); tap(*r1); pg.wait_for_timeout(250)
+    t1 = pg.evaluate("tool")
+    if t1 == 'select': fails.append(dev + ': ドックの描画ツールを押しても切り替わらない')
+    tap(*center("document.getElementById('mbt-select')")); pg.wait_for_timeout(200)
+    if pg.evaluate("tool") != 'select': fails.append(dev + ': ドックの選択ツールが働かない')
+    tap(*center("document.getElementById('mbt-more')")); pg.wait_for_timeout(500)
+    shot('05c_toolsheet'); check(pg, dev + ' toolsheet', errs)
+    if not pg.evaluate("document.getElementById('mbmenu').classList.contains('on') && document.querySelectorAll('#mbmenu .tg').length>=10"): fails.append(dev + ': 「その他」のツール一覧が開かない')
+    g = pg.evaluate("(()=>{const b=[...document.querySelectorAll('#mbmenu .tg')].find(x=>x.dataset.k==='spiral');if(!b)return null;const r=b.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,r.width,r.height]})()")
+    if g:
+        if min(g[2], g[3]) < 44: fails.append(dev + f': ツール一覧のボタンが小さい {g[2]:.0f}x{g[3]:.0f}')
+        hold(g[0], g[1], ms=800); pg.wait_for_timeout(300)
+        if not pg.evaluate("document.getElementById('mbtip').classList.contains('on')"): fails.append(dev + ': ツールの長押しで説明が出ない')
+        pg.evaluate("document.getElementById('mbtip').classList.remove('on')")
+        tap(g[0], g[1]); pg.wait_for_timeout(400)
+        if pg.evaluate("tool") != 'spiral': fails.append(dev + ': 一覧から選んだツールに切り替わらない')
+        if 'spiral' not in pg.evaluate("[...document.querySelectorAll('#mbdock .dk.tl')].map(b=>b.dataset.tool)"): fails.append(dev + ': 最近使ったツールがドックに出ない')
+    else: fails.append(dev + ': 一覧に 渦 ツールがない')
+    pg.evaluate("setTool('select')"); pg.wait_for_timeout(200)
+    # 6b ルーペ・吸着の触感・長押し=範囲選択・タップで解除・2本指タップ=元に戻す
+    d0 = center(f'dotEls[{I1}]'); tap(*d0); pg.wait_for_timeout(250)
+    tap(*center(f'dotEls[{I1}]')); pg.wait_for_timeout(300)
+    if pg.evaluate("sel.size") != 0: fails.append(dev + ': 選んである点をもう一度タップしても解除されない')
+    pg.evaluate("window.__vib=[];navigator.vibrate=function(p){window.__vib.push(p);return true}")
+    d0 = center(f'dotEls[{I1}]')
+    touch('touchStart', [tuple(d0)]); loupe_seen = False
+    for i in range(1, 16):
+        touch('touchMove', [(d0[0] + i * 2.4, d0[1] - i * 1.8)]); pg.wait_for_timeout(24)
+        if i == 12: loupe_seen = pg.evaluate("document.getElementById('mbloupe').classList.contains('on')")
+    ok_l = pg.evaluate("(()=>{const r=document.getElementById('mbloupe').getBoundingClientRect(),w=document.getElementById('canvaswrap').getBoundingClientRect();return r.left>=w.left-1&&r.right<=w.right+1&&r.width>60})()")
+    touch('touchEnd', []); pg.wait_for_timeout(400)
+    shot('05d_loupe')
+    if not loupe_seen: fails.append(dev + ': ドラッグ中にルーペが出ない')
+    elif not ok_l: fails.append(dev + ': ルーペがフィールドからはみ出す')
+    if pg.evaluate("document.getElementById('mbloupe').classList.contains('on')"): fails.append(dev + ': ドラッグが終わってもルーペが消えない')
+    if pg.evaluate("window.__vib.length") < 1: fails.append(dev + ': 吸着の触感（vibrate）が一度も鳴らない')
+    n_undo = pg.evaluate("undoStack.length")
+    pg.evaluate("sel.clear();updateSel();drawCanvas()")
+    two = lambda c: (touch('touchStart', [(c[0] - 40, c[1])]), touch('touchStart', [(c[0] - 40, c[1]), (c[0] + 40, c[1])]), pg.wait_for_timeout(70), touch('touchEnd', []))
+    mid2 = pg.evaluate("(()=>{const r=document.querySelector('#svg').getBoundingClientRect();return [r.left+r.width*0.3,r.top+r.height*0.5]})()")
+    two(mid2); pg.wait_for_timeout(400)
+    if pg.evaluate("undoStack.length") >= n_undo: fails.append(dev + ': 2本指タップで元に戻らない')
+    cv2 = pg.evaluate("(()=>{const r=document.querySelector('#svg').getBoundingClientRect();return [r.left+10,r.top+r.height*0.55]})()")
+    pg.evaluate("sel.clear();updateSel();drawCanvas()")
+    hold(*cv2, ms=900); pg.wait_for_timeout(300)
+    if pg.evaluate("document.getElementById('mblasso').getAttribute('aria-pressed')") != 'true': fails.append(dev + ': 空きの長押しで範囲選択に切り替わらない')
+    pg.evaluate("document.getElementById('mblasso').click()"); pg.evaluate("typeof hideCtx==='function'&&hideCtx()")
+    # 6b2 Pyware のダイアログ: 画面いっぱい・ボタンが画面内・キーボードで入力欄が隠れない・下にスワイプで閉じる
+    pg.evaluate("jkPw.openCountEditor()"); pg.wait_for_timeout(700)
+    dg = pg.evaluate("(()=>{const d=document.querySelector('dialog.pwdlg[open]');if(!d)return null;const r=d.getBoundingClientRect(),f=d.querySelector('.pwdf').getBoundingClientRect();return [r.width,r.height,innerWidth,innerHeight,f.bottom,f.height]})()")
+    if not dg: fails.append(dev + ': カウント編集のダイアログが開かない')
+    else:
+        if abs(dg[0] - dg[2]) > 1 or abs(dg[1] - dg[3]) > 1: fails.append(dev + f': Pyware のダイアログが全画面でない {dg[:4]}')
+        if dg[4] > dg[3] + 1: fails.append(dev + ': ダイアログのボタン列が画面の外')
+        pg.evaluate("document.getElementById('pw-cn')&&document.getElementById('pw-cn').focus()"); pg.wait_for_timeout(100)
+        KB2 = 260 if not dev.endswith('landscape') else 120
+        pg.evaluate(f"jkKeyboard.set({KB2})"); pg.wait_for_timeout(900)
+        ir = pg.evaluate("(()=>{const e=document.getElementById('pw-cn');if(!e)return null;const r=e.getBoundingClientRect();return [r.top,r.bottom,innerHeight]})()")
+        shot('05f_dialog_kb')
+        if ir and (ir[1] > ir[2] - KB2 + 2 or ir[0] < 0): fails.append(dev + f': キーボードでダイアログの入力欄が隠れる {ir}')
+        pg.evaluate("document.activeElement.blur();jkKeyboard.set(0)"); pg.wait_for_timeout(300)
+        hh = pg.evaluate("(()=>{const e=document.querySelector('dialog.pwdlg[open] .pwdh').getBoundingClientRect();return [e.left+e.width/2-30,e.top+e.height/2]})()")
+        touch('touchStart', [tuple(hh)])
+        for i in range(1, 14): touch('touchMove', [(hh[0], hh[1] + i * 16)]); pg.wait_for_timeout(16)
+        touch('touchEnd', []); pg.wait_for_timeout(700)
+        if pg.evaluate("!!document.querySelector('dialog.pwdlg[open]')"): fails.append(dev + ': ダイアログを下にスワイプしても閉じない')
+    # 6c AI: ドックの ✨ → 入力欄・マイクが大きく、キーボードの上に出る
+    tap(*center("document.getElementById('mbt-ai')")); pg.wait_for_timeout(500)
+    KB = 280 if not dev.endswith("landscape") else 140
+    pg.evaluate(f"jkKeyboard.set({KB})"); pg.wait_for_timeout(300)
+    ab = pg.evaluate("(()=>{const b=document.getElementById('aibar').getBoundingClientRect(),m=document.getElementById('aimic').getBoundingClientRect(),i=document.getElementById('aiin').getBoundingClientRect();return [b.bottom,innerHeight,m.width,m.height,i.top,i.bottom,getComputedStyle(document.getElementById('aibar')).position]})()")
+    shot('05e_ai_kb')
+    if abs(ab[0] - (ab[1] - KB)) > 2: fails.append(dev + f': キーボードを避けて入力欄が上がらない bottom={ab[0]:.0f} 期待={ab[1]-KB}')
+    if ab[2] < 48 or ab[3] < 48: fails.append(dev + f': マイクボタンが小さい {ab[2]:.0f}x{ab[3]:.0f}')
+    if not (ab[4] >= 0 and ab[5] <= ab[1] - KB + 2): fails.append(dev + ': 入力欄がキーボードに隠れる')
+    pg.evaluate("jkKeyboard.set(0)"); tap(*center("document.getElementById('mbt-ai')")); pg.wait_for_timeout(300)
+    if pg.evaluate("document.documentElement.dataset.ai") == 'on': fails.append(dev + ': ✨ をもう一度押しても AI の入力欄が閉じない')
     # 1b 2本指のピンチ（CDP の本物のマルチタッチ / pointer イベント / touch イベント / 描画ツール中）
     def two(c0, d0, d1, n=10, dy=0):
         x, y = c0
@@ -155,6 +246,17 @@ def run(p, dev):
         t.scroll_into_view_if_needed(); t.tap(); pg.wait_for_timeout(250)
         if i in (0, 2, 4): shot(f'07_tab{i}'); check(pg, dev + f' tab{i}', errs)
     pg.evaluate("jkSheet.set('peek',false)"); pg.wait_for_timeout(300)
+    # 5a タイムライン: ルーラーをさっとなぞる → 再生位置が動き、離したあとも慣性で進み、セットの境目で振動する
+    if pg.evaluate("document.getElementById('tlruler')&&R.data.sets.length>2"):
+        pg.evaluate("window.__vib=[];navigator.vibrate=function(p){window.__vib.push(p);return true};selectSet(0)"); pg.wait_for_timeout(300)
+        rr = pg.evaluate("(()=>{const r=document.getElementById('tlruler').getBoundingClientRect(),w=document.getElementById('tltrack').getBoundingClientRect();return [w.left+20,r.top+r.height/2,w.right-20]})()")
+        touch('touchStart', [(rr[0], rr[1])])
+        for i in range(1, 9): touch('touchMove', [(rr[0] + (rr[2] - rr[0]) * i / 9, rr[1])]); pg.wait_for_timeout(16)
+        touch('touchEnd', []); p1 = pg.evaluate("playT"); pg.wait_for_timeout(500); p2 = pg.evaluate("playT")
+        if p1 is None or p1 <= 0: fails.append(dev + f': ルーラーをなぞっても再生位置が動かない playT={p1}')
+        elif p2 is None or abs(p2 - p1) < 0.05: fails.append(dev + f': 離したあとの慣性がない {p1}→{p2}')
+        if pg.evaluate("window.__vib.length") < 1: fails.append(dev + ': セットの境目で振動しない')
+        pg.wait_for_timeout(1200); shot('07b_scrub'); pg.evaluate("exitScrub&&exitScrub();selectSet(0);document.getElementById('tltrack').scrollLeft=0"); pg.wait_for_timeout(300)
     # 5 timeline: long-press a set block -> set menu
     if pg.evaluate("document.querySelectorAll('.tlb').length") > 0:
         b0 = center("document.querySelectorAll('.tlb')[0]"); hold(*b0, ms=800); pg.wait_for_timeout(400)
@@ -193,12 +295,16 @@ def run(p, dev):
     fails.extend(f'{dev}: {e}' for e in errs)
     b.close()
 with sync_playwright() as p:
-    import os
     for dev, _ in DEVICES:
         if os.environ.get('ONLY') and os.environ['ONLY'] not in dev: continue
         try: run(p, dev)
         except Exception as e:
             import traceback; tb = traceback.extract_tb(e.__traceback__)[-1]
             fails.append(f'{dev}: {type(e).__name__} (line {tb.lineno}): {str(e).splitlines()[0][:140]}')
+if not os.environ.get('SKIP_PERF') and (not os.environ.get('ONLY') or 'iPhone 13' in os.environ['ONLY']):
+    import subprocess
+    pr = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mobile_perf.py'), URL, 'iPhone 13', '--min-fps', '33'], capture_output=True, text=True)
+    print(pr.stdout.strip().splitlines()[0][:600] if pr.stdout.strip() else pr.stderr[-300:])
+    if pr.returncode: fails.append('fps が足りない: ' + (pr.stdout.strip().splitlines()[-1] if pr.stdout.strip() else pr.stderr[-200:]))
 print('\n'.join(sorted(set(fails))) or 'OK')
 sys.exit(1 if fails else 0)

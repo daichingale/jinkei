@@ -45,6 +45,19 @@ ok(/\.mp[^{]*input[^{]*\{[^}]*font-size:\s*16px/.test(css) || /font-size:\s*16px
 ok(/safe-area-inset-bottom/.test(css) && /safe-area-inset-top/.test(css), 'セーフエリア');
 ok(!/:hover\b[^{]*\{[^}]*display\s*:\s*(block|flex)/.test(css), 'ホバー頼みの表示がない');
 
+// 2b) 親指で届く操作・ルーペ・キーボード・性能まわりの部品が入っている（働きは tests/mobile_e2e.py で実機相当に確かめる）
+const mjs = rd('src/mobile.js'), uxjs = rd('src/ux.js'), ed = rd('src/editor.html'), f2d = rd('src/field2d.js');
+ok(/id = 'mbdock'/.test(mjs) && /mbt-more/.test(mjs) && /mbt-ai/.test(mjs) && /jk_mb_recent/.test(mjs), '下のドック（よく使うツール・その他・AI）と最近のツールの記憶');
+ok(/CATS = \[\s*\['描く'/.test(mjs) && /'選ぶ'/.test(mjs) && /'動かす'/.test(mjs) && /'まとめる'/.test(mjs), 'ツール一覧は 描く／選ぶ／動かす／まとめる');
+ok(/mbloupe/.test(mjs) && /jk-dragstep/.test(mjs) && /navigator\.vibrate/.test(mjs), 'ルーペと吸着の触感');
+ok(/visualViewport/.test(mjs) && /--kb/.test(mjs) && /jkKeyboard/.test(mjs), 'キーボード（visualViewport）');
+ok(/touch-action:manipulation/.test(css) && /overscroll-behavior:none/.test(css) && /interactive-widget=resizes-content/.test(ed) && /name="theme-color"/.test(ed), 'PWA: ダブルタップ拡大・引っ張って更新・theme-color');
+ok(/#mbdock \.dk\{[^}]*min-width:44px/.test(css) && /height:46px/.test(css), 'ドックのボタンは 44px 以上');
+ok(/liveStart/.test(uxjs) && /requestAnimationFrame/.test(uxjs) && /xformView/.test(uxjs), 'ピンチ・パンは rAF と transform（毎コマ viewBox を書き換えない）');
+ok(/MOBILE_LITE/.test(ed) && /dragStep/.test(ed) && /toFieldFast/.test(ed), 'ドラッグは rAF にまとめ、行列を使い回す');
+ok(/redraw\(fast\)/.test(f2d) || /function redraw\(fast\)/.test(f2d), '格子の描き直しは拡大・移動のとき測り直さない');
+ok(fs.existsSync(path.join(ROOT, 'tests/mobile_perf.py')) && fs.existsSync(path.join(ROOT, 'tests/mobile_audit.py')), 'fps・監査のスクリプト');
+
 // 3) 画面ごとのスクリプトが読み込める（構文）
 for (const f of ['src/mobile.js', 'src/view3d.js', 'src/audio.js', 'web/shim.js']) {
   const code = rd(f).replace('__JK_TEMPLATE_SHOW__', '""');

@@ -692,7 +692,10 @@ function refresh(full) {
   if (lastErr) $('errbanner').textContent = `⚠ ${lastErr.line ? lastErr.line + '行目: ' : ''}${lastErr.msg}（直前の正しい状態を表示しています）`;
   if (full) renderPanels();
   else { markCards(); updateInstrAuto(); }
-  if (R) { ensureField(); drawCanvas(); renderWarns(); updateSel(); updateSummaries(); }
+  // スマホ: 図形ハンドル・ギズモをドラッグしている間は、点の描き直しだけ。警告・タイムライン・各パネルは指を離したときにまとめて更新する
+  const live = MOBILE_LITE() && (gdrag || dragging);
+  if (R) { ensureField(); drawCanvas(); if (!live) { renderWarns(); updateSel(); updateSummaries(); } }
+  if (live) return;
   updateScoreView();
   renderTimeline();
   if (window.jkPw) jkPw.onRefresh(full); /* PYWARE-HOOK */
@@ -976,7 +979,10 @@ function gizmoStartSel(e, type) {
     }};
   svg.setPointerCapture(e.pointerId);
 }
-svg.addEventListener('pointermove', e => {
+const MOVE_FLUSH = [];
+const rafMove = fn => { let ev = null, id = 0; MOVE_FLUSH.push(() => { if (id) { cancelAnimationFrame(id); id = 0; const x = ev; ev = null; if (x) fn(x); } }); return e => { if (!MOBILE_LITE()) return fn(e); ev = e; if (!id) id = requestAnimationFrame(() => { id = 0; const x = ev; ev = null; if (x) fn(x); }); }; };
+svg.addEventListener('pointerup', () => MOVE_FLUSH.forEach(f => f()), true);
+svg.addEventListener('pointermove', rafMove(e => {
   if (!gdrag) return;
   const g = gdrag, q = toField(e);
   if (g.type === 'face') {
@@ -1008,12 +1014,13 @@ svg.addEventListener('pointermove', e => {
   }
   $('info').textContent = g.target === 'sel' ? `${sel.size}人を${g.type === 'rot' ? '回転' : g.type === 'scl' ? '拡大縮小' : '移動'}` : '隊形を' + (g.type === 'rot' ? '回転' : '拡大縮小');
   edited(false);
-});
+}));
 svg.addEventListener('pointerup', () => {
   if (!gdrag) return;
   pushUndo(gdrag.before);
   gdrag = null; hideGLabel();
   renderPanels();
+  if (MOBILE_LITE()) refresh(false);
 });
 
 // ================= ドラッグ編集 =================
@@ -1035,7 +1042,7 @@ function startDrag(e, k, si, h) {
   dragging = {k, si, role: h[0], st, center: hs.c ? [hs.c[1], hs.c[2]] : null, before: src};
   svg.setPointerCapture(e.pointerId);
 }
-svg.addEventListener('pointermove', e => {
+svg.addEventListener('pointermove', rafMove(e => {
   if (!dragging) return;
   const [x0, y0] = toField(e), x = snapv(x0, e), y = snapv(y0, e);
   const {st, role, center} = dragging, s = st.shape;
@@ -1054,12 +1061,13 @@ svg.addEventListener('pointermove', e => {
   $('info').textContent = `${role === 'c' ? '中心' : role === 'r' ? '半径' : '点'}: ${dPt([x, y])}` + (s.r && role !== 'p' ? `／半径 ${unitLen(+s.r)}` : '');
   edited(false);
   syncCardInputs();
-});
+}));
 svg.addEventListener('pointerup', () => {
   if (!dragging) return;
   pushUndo(dragging.before);
   dragging = null;
   renderPanels();
+  if (MOBILE_LITE()) refresh(false);
 });
 // ---- 人を選ぶ・動かす ----
 function dotDown(e, i) {
@@ -1070,6 +1078,7 @@ function dotDown(e, i) {
   if (!sel.has(i)) sel = new Set([i]);
   const k = curSet;
   pdrag = {k, grab: i, start: toField(e), orig: new Map([...sel].map(j => [j, basePos(k, j)])), moved: false, before: src};
+  if (MOBILE_LITE()) { const m = svg.getScreenCTM(); if (m) pdrag.ctm = m.inverse(); }
   svg.setPointerCapture(e.pointerId);
   updateSel(); drawCanvas();
 }
@@ -1102,18 +1111,34 @@ svg.addEventListener('pointerdown', e => {
     rect: FLD.el('rect', {fill: '#5b8def22', stroke: '#5b8def', 'stroke-width': DOT() * 0.08, 'pointer-events': 'none'}, layers.handles)};
   svg.setPointerCapture(e.pointerId);
 });
+// ドラッグ中の指の動きは、描画の直前（requestAnimationFrame）に最新の1回だけ処理する。指の位置の変換は、ドラッグ開始時の行列を使い回す（毎回レイアウトを強制しない）
+const MOBILE_LITE = () => document.documentElement.classList.contains('mp');
+function toFieldFast(e, d) {
+  const m = d && d.ctm; if (!m) return toField(e);
+  return [m.a * e.clientX + m.c * e.clientY + m.e, FLD.Y1 - (m.b * e.clientX + m.d * e.clientY + m.f)];
+}
+let dragRaf = 0, dragEv = null;
+function dragStep(e) {
+  const [fx, fy] = toFieldFast(e, pdrag);
+  let dx = fx - pdrag.start[0], dy = fy - pdrag.start[1];
+  if (!pdrag.moved && Math.hypot(dx, dy) < DOT() * (MOBILE_LITE() ? 0.9 : 0.4)) return;
+  if (!pdrag.moved && MOBILE_LITE()) { pdrag.start = [fx, fy]; dx = dy = 0; }   // しきい値を越えた位置から動かす（ガタつかない）
+  pdrag.moved = true;
+  const g = pdrag.orig.get(pdrag.grab);
+  dx = snapv(g[0] + dx, e) - g[0]; dy = snapv(g[1] + dy, e) - g[1];
+  for (const [j, p] of pdrag.orig) if (dotEls[j]) { dotEls[j].setAttribute('cx', p[0] + dx); dotEls[j].setAttribute('cy', FLD.Y(p[1] + dy)); }
+  pdrag.dx = dx; pdrag.dy = dy;
+  $('info').textContent = `${pdrag.orig.size}人を移動  (${dx >= 0 ? '+' : ''}${fmt(dx)}, ${dy >= 0 ? '+' : ''}${fmt(dy)})`;
+  window.dispatchEvent(new CustomEvent('jk-dragstep', {detail: {grab: pdrag.grab, x: g[0] + dx, y: g[1] + dy, cx: e.clientX, cy: e.clientY}}));
+  if (MOBILE_LITE()) { pdrag.dirty = true; return; }   // スマホ: 指を離すまで、モデルの書き換え・再計算は後回し（毎コマ全体を作り直さない）
+  moveSelected(dx, dy, pdrag.orig);
+  edited(false);
+}
 svg.addEventListener('pointermove', e => {
   if (pdrag) {
-    const [fx, fy] = toField(e);
-    let dx = fx - pdrag.start[0], dy = fy - pdrag.start[1];
-    if (!pdrag.moved && Math.hypot(dx, dy) < DOT() * 0.4) return;
-    pdrag.moved = true;
-    const g = pdrag.orig.get(pdrag.grab);
-    dx = snapv(g[0] + dx, e) - g[0]; dy = snapv(g[1] + dy, e) - g[1];
-    for (const [j, p] of pdrag.orig) if (dotEls[j]) { dotEls[j].setAttribute('cx', p[0] + dx); dotEls[j].setAttribute('cy', FLD.Y(p[1] + dy)); }
-    moveSelected(dx, dy, pdrag.orig);
-    $('info').textContent = `${pdrag.orig.size}人を移動  (${dx >= 0 ? '+' : ''}${fmt(dx)}, ${dy >= 0 ? '+' : ''}${fmt(dy)})`;
-    edited(false);
+    if (MOBILE_LITE()) {
+      dragEv = e; if (!dragRaf) dragRaf = requestAnimationFrame(() => { dragRaf = 0; const ev = dragEv; dragEv = null; if (pdrag && ev) dragStep(ev); });
+    } else dragStep(e);
   } else if (band) {
     const [x, y] = toField(e);
     if (Math.hypot(x - band.x0, y - band.y0) > DOT() * 0.5) band.moved = true;
@@ -1124,7 +1149,9 @@ svg.addEventListener('pointermove', e => {
 });
 svg.addEventListener('pointerup', e => {
   if (pdrag) {
+    if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; if (dragEv) dragStep(dragEv); dragEv = null; }
     const d = pdrag; pdrag = null;
+    if (d.dirty) { moveSelected(d.dx, d.dy, d.orig); edited(false); }
     if (d.moved) { pushUndo(d.before); renderPanels(); }
     else pickPerformer(d.grab);
     return;

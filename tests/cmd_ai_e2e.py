@@ -50,7 +50,9 @@ def run_dev(p, dev):
     b, pg, errs = start(p, dev)
     mobile = dev != 'desktop'
     inp = pg.locator('#aiin')
-    check(pg.locator('#aibar').is_visible(), 'かんたんモードに、いつも見える入力欄がある')
+    if mobile:  # スマホでは下の ✨ ボタンで入力欄を開く
+        pg.click('#mbt-ai'); settle(pg, 300)
+    check(pg.locator('#aibar').is_visible(), 'かんたんモードに、いつも見える入力欄がある' if not mobile else '✨ で AI の入力欄が開く')
     if mobile:
         for sel in ['#aimic', '#aigo']:
             bb = pg.locator(sel).bounding_box()
@@ -60,6 +62,7 @@ def run_dev(p, dev):
     n0 = pg.evaluate("undoStack.length"); before = pg.evaluate(POS)
     ids = pg.evaluate("R.data.performers.map(p=>p.id)")
     stride = pg.evaluate("strideM()")
+    if mobile and pg.evaluate("document.documentElement.dataset.ai") != 'on': pg.click('#mbt-ai'); settle(pg, 250)
     inp.click(); inp.fill('トランペットを前に3歩動かして'); pg.wait_for_timeout(250)
     check(pg.locator('.ai-card.ai-run .ai-one').count() == 1, 'プレビュー（一行の説明）が出る')
     txt = pg.locator('.ai-card .ai-one').inner_text()
@@ -80,6 +83,7 @@ def run_dev(p, dev):
     check(pg.evaluate(POS) == before, '「元に戻す」1回で、位置が完全に元どおり')
     # --- 2. 複合の指示は、元に戻すのも1回
     n0 = pg.evaluate("undoStack.length"); before = pg.evaluate(POS)
+    if mobile and pg.evaluate("document.documentElement.dataset.ai") != 'on': pg.click('#mbt-ai'); settle(pg, 250)
     inp.click(); inp.fill('トロンボーンを選んで後ろに2m、それから円にして'); pg.wait_for_timeout(250)
     check(pg.locator('.ai-steps li').count() == 3, '3段階に分かれて見える')
     inp.press('Enter'); settle(pg, 1100)
@@ -92,6 +96,7 @@ def run_dev(p, dev):
     check(pg.evaluate(POS) == before, '複合も、元に戻す1回で完全に元どおり')
     # --- 3. 削除は2回目の確認まで実行されない
     n_perf = pg.evaluate("R.data.performers.length"); n0 = pg.evaluate("undoStack.length")
+    if mobile and pg.evaluate("document.documentElement.dataset.ai") != 'on': pg.click('#mbt-ai'); settle(pg, 250)
     inp.click(); inp.fill('tp3を削除して'); pg.wait_for_timeout(250)
     check(pg.locator('.ai-card.ai-danger').count() == 1, '削除は赤い確認の表示になる')
     inp.press('Enter'); pg.wait_for_timeout(500)
@@ -104,6 +109,7 @@ def run_dev(p, dev):
     check(pg.evaluate("R.data.performers.length") == n_perf, '削除も元に戻せる')
     # --- 4. 足りない値は質問（選ぶだけで進む）
     before = pg.evaluate(POS)
+    if mobile and pg.evaluate("document.documentElement.dataset.ai") != 'on': pg.click('#mbt-ai'); settle(pg, 250)
     inp.click(); inp.fill('前に動かして'); pg.wait_for_timeout(250)
     check(pg.locator('.ai-card.ai-ask').count() == 1, '足りない値を質問する')
     pg.locator('.ai-ch .ai-pick').first.click(); pg.wait_for_timeout(250)
@@ -113,6 +119,7 @@ def run_dev(p, dev):
     toast_undo(pg)
     check(pg.evaluate(POS) == before, '質問経由でも1回で戻せる')
     # --- 5. わからない文は実行されない
+    if mobile and pg.evaluate("document.documentElement.dataset.ai") != 'on': pg.click('#mbt-ai'); settle(pg, 250)
     inp.click(); inp.fill('あしたの天気はどうなりますか'); pg.wait_for_timeout(250)
     check(pg.locator('.ai-card.ai-unk').count() == 1 and 'わかりませんでした' in pg.locator('.ai-card.ai-unk').inner_text(), '「わかりませんでした」と例が出る')
     inp.press('Enter'); pg.wait_for_timeout(300)

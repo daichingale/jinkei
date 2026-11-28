@@ -882,7 +882,43 @@ function uxSides() { const sd = $('sides'); if (sd && R) sd.classList.toggle('on
 // ======================================================================
 // タッチ操作（ピンチ・2本指パン・長押し）とズーム
 // ======================================================================
-let baseVB = null, view = {k: 1};
+let baseVB = null, view = {k: 1}, vbNow = null, rectC = null, vrAF = 0, vFlush = null;
+// ピンチ・パンは、描画の直前に最新の1回だけ処理する（指2本ぶんの pointermove を1コマにまとめる）。
+// 行列は getScreenCTM（毎回レイアウトを強制する）を使わず、キャッシュした svg の矩形から計算する。
+const viewRect = () => rectC || (rectC = svg.getBoundingClientRect());
+function schedView(fn) { vFlush = fn; if (!vrAF) vrAF = requestAnimationFrame(() => { vrAF = 0; const f = vFlush; vFlush = null; if (f) f(); }); }
+function flushView() { if (vrAF) { cancelAnimationFrame(vrAF); vrAF = 0; } const f = vFlush; vFlush = null; if (f) f(); }
+// スマホ: 指で動かしている間は、viewBox を書き換えず（毎コマ SVG 全体を描き直さず）、CSS の transform だけを変える（合成だけで済む）。指を離したときに viewBox へ確定する
+let lv = null;
+const liveOn = () => document.documentElement.classList.contains('mp');
+function liveStart(cx0, cy0) {
+  if (!liveOn() || !baseVB) return false;
+  if (lv) return true;
+  const r = viewRect(); lv = {cx0, cy0, k0: view.k, dx: 0, dy: 0, f: 1};
+  svg.style.transformOrigin = `${cx0 - r.left}px ${cy0 - r.top}px`; svg.style.willChange = 'transform';
+  return true;
+}
+function liveSet(dx, dy, f) {
+  if (!lv) return;
+  f = Math.max(0.5 / lv.k0, Math.min(8 / lv.k0, f)); lv.dx = dx; lv.dy = dy; lv.f = f;
+  svg.style.transform = `translate3d(${dx}px,${dy}px,0) scale(${f})`;
+}
+function liveEnd() {
+  if (!lv) return; const l = lv; lv = null;
+  svg.style.transform = ''; svg.style.transformOrigin = ''; svg.style.willChange = '';
+  if (Math.abs(l.dx) > 0.01 || Math.abs(l.dy) > 0.01 || Math.abs(l.f - 1) > 1e-4) xformView(l.dx, l.dy, l.f, l.cx0, l.cy0);
+}
+// 画面上の (sx,sy) にある点を、(sx+dx, sy+dy) に動かしながら、倍率を factor 倍にする
+function xformView(dx, dy, factor, sx, sy) {
+  if (!baseVB) return;
+  const r = viewRect(); if (!r.width || !r.height) return;
+  const [vx, vy, vw, vh] = curVB();
+  const s = Math.min(r.width / vw, r.height / vh), ox = r.left + (r.width - vw * s) / 2, oy = r.top + (r.height - vh * s) / 2;
+  const qx = vx + (sx - ox) / s, qy = vy + (sy - oy) / s;
+  const k = Math.max(0.5, Math.min(8, view.k * factor)), w = baseVB[2] / k, h = baseVB[3] / k;
+  const s2 = Math.min(r.width / w, r.height / h), ox2 = r.left + (r.width - w * s2) / 2, oy2 = r.top + (r.height - h * s2) / 2;
+  applyView(qx - (sx + dx - ox2) / s2 + w / 2, qy - (sy + dy - oy2) / s2 + h / 2, k);
+}
 function applyView(cx, cy, k) {
   if (!baseVB) return;
   const [bx, by, bw, bh] = baseVB;
@@ -891,10 +927,11 @@ function applyView(cx, cy, k) {
   cx = Math.max(bx, Math.min(bx + bw, cx)); cy = Math.max(by, Math.min(by + bh, cy));
   if (k <= 1) { cx = bx + bw / 2; cy = by + bh / 2; }
   view = {k, cx, cy};
-  svg.setAttribute('viewBox', `${cx - w / 2} ${cy - h / 2} ${w} ${h}`);
+  vbNow = [cx - w / 2, cy - h / 2, w, h];
+  svg.setAttribute('viewBox', `${vbNow[0]} ${vbNow[1]} ${w} ${h}`);
   try { window.dispatchEvent(new CustomEvent('jk-view', {detail: {k}})); } catch (e) { /* 無視 */ }
 }
-function curVB() { const v = svg.getAttribute('viewBox').split(/\s+/).map(Number); return v; }
+function curVB() { return vbNow || (vbNow = svg.getAttribute('viewBox').split(/\s+/).map(Number)); }
 function toSvg(x, y) { const p = svg.createSVGPoint(); p.x = x; p.y = y; return p.matrixTransform(svg.getScreenCTM().inverse()); }
 function zoomAt(sx, sy, factor) {
   if (!baseVB) return;
@@ -917,6 +954,8 @@ function initTouch() {
   $('zout').onclick = () => { const [x, y] = center(); zoomAt(x, y, 1 / 1.4); };
   $('zfit').onclick = () => applyView(0, 0, 1);
   svg.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, {passive: false});
+  if (window.ResizeObserver) new ResizeObserver(() => { rectC = null; }).observe(svg);
+  window.addEventListener('resize', () => { rectC = null; });
   const ptrs = new Map();
   let gest = null, lp = null, startSrc = '';
   const abortDrags = () => { dragging = pdrag = gdrag = tdrag = null; band = null; if (draw) cancelDraw(); };
@@ -945,8 +984,10 @@ function initTouch() {
       e.stopImmediatePropagation(); e.preventDefault();
       abortDrags();
       if (currentSource() !== startSrc) { try { undo(); } catch (x) { /* 無視 */ } } else drawCanvas();
-      const [a, b] = [...ptrs.values()];
+      liveEnd(); const [a, b] = [...ptrs.values()]; rectC = null; vbNow = null;
       gest = {d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2};
+      gest.d0 = gest.d; gest.cx0 = gest.cx; gest.cy0 = gest.cy; gest.t0 = performance.now(); liveStart(gest.cx, gest.cy);
+      window.dispatchEvent(new CustomEvent('jk-two-down'));
     } else if (gest) { e.stopImmediatePropagation(); e.preventDefault(); }
   }, true);
   window.addEventListener('pointermove', e => {
@@ -956,27 +997,26 @@ function initTouch() {
     if (gest && ptrs.size >= 2) {
       e.preventDefault();
       const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1, cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-      panBy(cx - gest.cx, cy - gest.cy);
-      zoomAt(cx, cy, d / gest.d);
-      gest = {d, cx, cy};
+      gest.n = {d, cx, cy}; if (Math.abs(d - gest.d0) > 14 || Math.hypot(cx - gest.cx0, cy - gest.cy0) > 12) gest.moved = true;
+      schedView(() => { if (!gest || !gest.n) return; const g = gest, n = g.n; g.n = null; if (lv) { liveSet(n.cx - g.cx0, n.cy - g.cy0, n.d / g.d0); return; } xformView(n.cx - g.cx, n.cy - g.cy, n.d / g.d, g.cx, g.cy); g.d = n.d; g.cx = n.cx; g.cy = n.cy; });
     }
   }, {passive: false});
-  const up = e => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); lpClear(); if (ptrs.size < 2) gest = null; };
+  const up = e => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); lpClear(); if (ptrs.size < 2) { if (gest) window.dispatchEvent(new CustomEvent('jk-two-up', {detail: {moved: !!gest.moved, ms: performance.now() - (gest.t0 || 0)}})); flushView(); liveEnd(); gest = null; } };
   window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   // ---- 予備の経路（実機のブラウザによっては pointer イベントが途中で cancel されるため）----
   // touch イベント: pointer 側が2本指の操作を始めていないときだけ、こちらで拡大縮小・移動する。ページ全体のピンチ拡大・スクロールは止める
   let tg = null;
   const tpair = e => { const a = e.touches[0], b = e.touches[1]; return {d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, cx: (a.clientX + b.clientX) / 2, cy: (a.clientY + b.clientY) / 2}; };
   wrapEl.addEventListener('touchstart', e => {
-    if (e.touches.length >= 2) { e.preventDefault(); if (!gest) { lpClear(); abortDrags(); tg = tpair(e); } }
+    if (e.touches.length >= 2) { e.preventDefault(); if (!gest) { lpClear(); abortDrags(); liveEnd(); tg = tpair(e); tg.d0 = tg.d; tg.cx0 = tg.cx; tg.cy0 = tg.cy; rectC = null; vbNow = null; liveStart(tg.cx, tg.cy); } }
   }, {passive: false});
   wrapEl.addEventListener('touchmove', e => {
     if (e.touches.length >= 2) {
       e.preventDefault();
-      if (tg && !gest) { const n = tpair(e); panBy(n.cx - tg.cx, n.cy - tg.cy); zoomAt(n.cx, n.cy, n.d / tg.d); tg = n; }
+      if (tg && !gest) { const n = tpair(e); schedView(() => { if (!tg) return; if (lv) { liveSet(n.cx - tg.cx0, n.cy - tg.cy0, n.d / tg.d0); return; } xformView(n.cx - tg.cx, n.cy - tg.cy, n.d / tg.d, tg.cx, tg.cy); n.d0 = tg.d0; n.cx0 = tg.cx0; n.cy0 = tg.cy0; tg = n; }); }
     }
   }, {passive: false});
-  const tend = e => { if (e.touches.length < 2) tg = null; };
+  const tend = e => { if (e.touches.length < 2) { flushView(); liveEnd(); tg = null; } };
   wrapEl.addEventListener('touchend', tend); wrapEl.addEventListener('touchcancel', tend);
   // Safari のジェスチャーイベント: 上の2つが働かなかったときの最後の手段（scale の変化分だけ拡大する）
   let gs = null;
@@ -1027,9 +1067,9 @@ function init() {
   initTouch();
   // 会場がつくり直されたときだけ、ズームの基準を取り直す
   let lastFLD = null;
-  wrap('ensureField', () => { if (FLD !== lastFLD) { lastFLD = FLD; baseVB = svg.getAttribute('viewBox').split(/\s+/).map(Number); view = {k: 1}; } });
+  wrap('ensureField', () => { vbNow = null; rectC = null; if (FLD !== lastFLD) { lastFLD = FLD; baseVB = svg.getAttribute('viewBox').split(/\s+/).map(Number); view = {k: 1}; } });
 }
 // スマホ用の部品（src/mobile.js）から使う入口
-window.JKUX = {setMode, wrap, applyView, panBy, zoomAt, getView: () => view, welcome: uxWelcome, wizard: uxWizard, help: uxHelp, closeAll: closeAllUx, toast: uxToast, mode: () => UX.mode};
+window.JKUX = {liveStart, liveSet, liveEnd, xformView, schedView, flushView, invalidateRect: () => { rectC = null; }, setMode, wrap, applyView, panBy, zoomAt, getView: () => view, welcome: uxWelcome, wizard: uxWizard, help: uxHelp, closeAll: closeAllUx, toast: uxToast, mode: () => UX.mode};
 init();
 })();
