@@ -790,7 +790,7 @@ css.textContent = `
 #dtpanel .dtmi{min-width:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:58px;padding:5px 3px;border-radius:8px;border:1px solid var(--line);background:#252a33;color:inherit;font-size:10.5px;line-height:1.2;text-align:center;cursor:pointer}
 #dtpanel .dtmi svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .dtlet{position:absolute;right:2px;top:-1px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:#3b82f6;color:#fff;font:700 10px/14px sans-serif;text-align:center;font-style:normal;pointer-events:none}
-.tlb{position:relative}
+.tlb{position:absolute}
 .mp #dtpanel{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:58vh;border-radius:14px 14px 0 0;z-index:80;padding-bottom:env(safe-area-inset-bottom)}
 .mp #tools.dtgrid{display:flex;overflow-x:auto;overflow-y:hidden;max-height:none;max-width:100%}
 .mp #tools.dtgrid button{flex:none}

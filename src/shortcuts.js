@@ -357,7 +357,7 @@ def('cut', '切り取り（人／選んだセット。コピーして削除）',
 def('paste', '貼り付け（人の位置／セット）', 'mem', ['Mod+V'], {icon: 'paste', kw: 'はりつけ ぺーすと paste いち せっと', need: 'show', skip: hasTextSel, run: () => pasteSmart()});
 // 動かす・整える
 for (const [dir, nm, k] of [['l', '左', 'ArrowLeft'], ['r', '右', 'ArrowRight'], ['u', '奥', 'ArrowUp'], ['d', '手前', 'ArrowDown']])
-  def('nudge-' + dir, `選んだ人を${nm}へ動かす`, 'mov', [k, 'Shift+' + k, 'Alt+' + k], {icon: {l: 'left', r: 'right', u: 'up', d: 'down'}[dir], kw: 'うごかす ずらす nudge move やじるし', repeat: true, noPal: true, run: (e, combo) => {
+  def('nudge-' + dir, `選んだ人を${nm}へ動かす`, 'mov', [k, 'Shift+' + k, 'Alt+Shift+' + k], {icon: {l: 'left', r: 'right', u: 'up', d: 'down'}[dir], kw: 'うごかす ずらす nudge move やじるし', repeat: true, noPal: true, run: (e, combo) => {
     if (sel.size) { nudge(dir, combo); return; }
     if (dir === 'l') gotoSet(curSet - 1); else if (dir === 'r') gotoSet(curSet + 1); else return false; // 選んでいないときは、セットを送る
   }});
@@ -712,6 +712,8 @@ def('paste-options', '位置の貼り付けオプション…（反転・複数�
 if (window.jkPwActions) window.jkPwActions(def, (id, name) => { GROUPS.push([id, name]); GNAME[id] = name; });
 // DRILLTOOLS-HOOK: src/drilltools_ui.js が、描画・選択・編集ツールの操作をこの表に足す
 if (window.jkDtActions) window.jkDtActions(def, IC);
+// PC-POWER-HOOK: src/pc_power.js が、整列・選択・見せ方・履歴・データ・別窓などの操作をこの表に足す
+if (window.jkPcActions) window.jkPcActions(def, (id, name) => { GROUPS.push([id, name]); GNAME[id] = name; });
 
 // ================= キーの割り当て（既定 + 保存した変更） =================
 const DEFAULTS = Object.fromEntries(ACTIONS.map(a => [a.id, a.keys.slice()]));

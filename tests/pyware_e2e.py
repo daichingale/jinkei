@@ -54,7 +54,18 @@ def run(p, dev):
     pg.on('pageerror', lambda e: 'No active pointer' not in str(e) and errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: m.type == 'error' and 'favicon' not in m.text and 'accounts.google' not in m.text and 'ERR_' not in m.text and errs.append('console: ' + m.text[:160]))
     tag = dev.replace(' ', '').lower()
-    click = (lambda sel: pg.tap(sel)) if mobile else (lambda sel: pg.click(sel))
+    _click = (lambda sel: pg.tap(sel)) if mobile else (lambda sel: pg.click(sel))
+    def click(sel):
+        # 新しい PC UI では収まらないタブは「⋯」メニューに入る。実際の操作と同じ経路で開く
+        if sel.startswith('#pw-tab-') and not pg.is_visible(sel) and pg.is_visible('#right .tabmore'):
+            label = pg.inner_text(sel, timeout=2000) if False else pg.evaluate("(s)=>document.querySelector(s).textContent.trim()", sel)
+            _click('#right .tabmore'); pg.wait_for_timeout(150)
+            _click(f'#pcmenu .mi:has-text("{label}")'); return
+        _click(sel)
+    def pwsel(sel, v):
+        # 速度・ループ・刻みは「表示」ポップオーバーの中。実際の操作と同じく開いてから選ぶ
+        if not pg.is_visible(sel) and pg.is_visible('#viewbtn'): _click('#viewbtn'); pg.wait_for_timeout(150)
+        pg.select_option(sel, v)
     shot = lambda n: pg.screenshot(path=f'{OUT}_{tag}_{n}.png')
     print(f'--- {dev}')
     pg.goto(URL); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(1200)
@@ -119,10 +130,12 @@ def run(p, dev):
     except Exception: need(False, '再読み込み後に曲が残っていない')
     # ---------- 再生の操作 ----------
     if mobile: pg.evaluate("jkSheet.set('peek', true)"); pg.wait_for_timeout(500)
-    if mobile and pg.evaluate("document.getElementById('pwbar').hidden"): click('#pwopt'); pg.wait_for_timeout(200)
+    if mobile and pg.evaluate("document.getElementById('pwbar').hidden"):
+        # スマホでは #pwopt は隠れ、タイムライン右の「⋯」（セットの操作）の中の「再生の設定」から開く
+        click('#mbsetops'); pg.wait_for_timeout(200); click('#mbmenu button:has-text("再生の設定"), .mbmenu button:has-text("再生の設定")'); pg.wait_for_timeout(200)
     shot('bar')
     pg.evaluate("document.getElementById('pw-mu').click()"); pg.wait_for_timeout(100)   # 曲なし（合成音）で速度とループを見る
-    pg.select_option('#pw-sp', '2'); pg.select_option('#pw-lp', 'set')
+    pwsel('#pw-sp', '2'); pwsel('#pw-lp', 'set')
     pg.evaluate("stopPlay(); curSet=1; playT=null; renderTimeline()")
     seg = pg.evaluate("(()=>{const s=R.data.sets[1];return [s.start,s.start+s.counts+s.hold]})()")
     click('#tlplay'); pg.wait_for_timeout(300)
@@ -130,11 +143,11 @@ def run(p, dev):
     for i in range(14): pg.wait_for_timeout(250); ts.append(pg.evaluate("playT"))
     need(all(seg[0] - 0.01 <= t <= seg[1] + 0.01 for t in ts if t is not None), f'ループ: 今のセット {seg} の中で回る（{min(ts):.1f}〜{max(ts):.1f}）')
     need(any(ts[i + 1] < ts[i] - 1 for i in range(len(ts) - 1)), 'ループで先頭に戻った')
-    click('#tlplay'); pg.select_option('#pw-lp', 'off')
-    pg.select_option('#pw-sp', '1'); pg.evaluate("stopPlay(); drawAt(10)")
+    click('#tlplay'); pwsel('#pw-lp', 'off')
+    pwsel('#pw-sp', '1'); pg.evaluate("stopPlay(); drawAt(10)")
     click('#pw-sf'); pg.wait_for_timeout(100); need(abs(pg.evaluate("playT") - 11) < 1e-6, 'コマ送り +1'); click('#pw-sb'); click('#pw-sb'); need(abs(pg.evaluate("playT") - 9) < 1e-6, 'コマ戻し')
-    pg.select_option('#pw-su', '0.25'); click('#pw-sf'); need(abs(pg.evaluate("playT") - 9.25) < 1e-6, '1/4 カウントのコマ送り')
-    pg.select_option('#pw-su', '1')
+    pwsel('#pw-su', '0.25'); click('#pw-sf'); need(abs(pg.evaluate("playT") - 9.25) < 1e-6, '1/4 カウントのコマ送り')
+    pwsel('#pw-su', '1')
     box = pg.evaluate("(()=>{const r=document.getElementById('pwjog').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()")
     pg.evaluate("drawAt(10)"); cx, cy = box[0] + box[2] / 2, box[1] + box[3] / 2
     if mobile:

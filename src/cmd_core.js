@@ -587,6 +587,12 @@ const CAT = {
   play: {ja: '再生', grp: '再生・出力', req: [], ex: '再生して'},
   stop: {ja: '停止', grp: '再生・出力', req: [], ex: '止めて'},
   view_3d: {ja: '3Dで見る', grp: '再生・出力', req: [], ex: '3Dで見せて'},
+  view_onion: {ja: '残像（前後のセット）を出す・消す', grp: '表示', req: [], ex: '残像を出して'},
+  view_paths: {ja: '移動線（矢印）を出す・消す', grp: '表示', req: [], ex: '移動線を出して'},
+  view_heat: {ja: '歩幅の色を出す・消す', grp: '表示', req: [], ex: '歩幅を色で見せて'},
+  view_minimap: {ja: 'ミニマップを出す・消す', grp: '表示', req: [], ex: 'ミニマップを出して'},
+  export_csv: {ja: '座標をCSVで書き出す', grp: '再生・出力', req: [], ex: '座標をCSVで書き出して'},
+  present: {ja: '発表モード（全画面）', grp: '再生・出力', req: [], ex: '発表モードにして'},
   export_video: {ja: '動画を書き出す', grp: '再生・出力', req: [], ex: '動画を書き出して'},
   print: {ja: '印刷', grp: '再生・出力', req: [], ex: '印刷したい'},
   save: {ja: '保存', grp: '再生・出力', req: [], ex: '保存して'},
@@ -830,7 +836,7 @@ const RESOLVE = {
     const q = P.nums.find(x => x.u === 'count'); if (q) o.args.counts = q.v;
   },
   play(P, ctx, o) { if (/ここから|今から|いまから|このせっとから|今のせっとから|このせっとから|いまのせっとから/.test(P.n)) o.args.from = 'set'; },
-  stop() { return {}; }, view_3d() { return {}; }, export_video() { return {}; }, print() { return {}; }, save() { return {}; }, undo() { return {}; }, redo() { return {}; },
+  stop() { return {}; }, view_3d() { return {}; }, view_onion() { return {}; }, view_paths() { return {}; }, view_heat() { return {}; }, view_minimap() { return {}; }, export_csv() { return {}; }, present() { return {}; }, export_video() { return {}; }, print() { return {}; }, save() { return {}; }, undo() { return {}; }, redo() { return {}; },
   grid(P, ctx, o) { if (P.gridMode) o.args.mode = P.gridMode; else o.missing.push({slot: 'mode', q: 'グリッドはどれにしますか？', choices: ['step', 'fine', 'normal'].map(v => ({label: GRID_JA[v], patch: {mode: v}}))}); },
   grid_points(P, ctx, o) { o.args.on = P.onoff !== 'off'; },
   snap(P, ctx, o) {
@@ -903,6 +909,12 @@ function describe(intent, args, ctx) {
     case 'play': return args.from === 'set' ? '今のセットから再生する' : '再生する（もう一度で停止）';
     case 'stop': return '停止する';
     case 'view_3d': return '3Dで見る';
+    case 'view_onion': return '残像（前後のセットを薄く）を出す・消す';
+    case 'view_paths': return '移動線（矢印）を出す・消す';
+    case 'view_heat': return '歩幅の色を出す・消す';
+    case 'view_minimap': return 'ミニマップを出す・消す';
+    case 'export_csv': return '座標をCSVで書き出す';
+    case 'present': return '発表モード（全画面）を開く';
     case 'export_video': return '3D動画を書き出す';
     case 'print': return '印刷メニューを開く';
     case 'save': return '保存する';

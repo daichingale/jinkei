@@ -608,7 +608,7 @@ function parseSets(txt, n) {
   return [...out].filter(i => i >= 0 && i < n).sort((a, b) => a - b);
 }
 async function buildReports(o) {
-  const D = R.data, meta = {show: sh.meta(), cast: sh.cast()}, setMeta = setMetas(), parts = [], stamp = new Date().toLocaleDateString('ja-JP');
+  const D = R.data, meta = {show: sh.meta(), cast: sh.cast(), pcmember: RP.meta.get(M.header, 'pcmember') || {}}, setMeta = setMetas(), parts = [], stamp = new Date().toLocaleDateString('ja-JP');
   const base = {meta, setMeta, stamp, model: M};
   let share = null;
   if (o.qr && (o.cover || o.perf)) { const sl = await RP.shareLinks(currentSource(), o.pages || pagesBase()); share = sl; }
