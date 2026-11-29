@@ -18,7 +18,16 @@
     ui.cloud.textContent = cloudMessage || (draft.cloud ? '同期を確認中' : 'クラウド未接続');
     ui.sync.textContent = conflict ? '変更の競合を確認' : '端末間同期';
   }
+  // スマホは、編集のたびに端末へ書くと重いので、0.3 秒まとめる（アプリを離れる・閉じるときは必ず書く）
+  let persistT = 0;
+  const lite = () => typeof document !== 'undefined' && document.documentElement.classList.contains('mp');
   function persist() {
+    if (lite()) { if (!persistT) persistT = setTimeout(() => { persistT = 0; persistNow(); }, 300); return; }
+    persistNow();
+  }
+  function flushPersist() { if (persistT) { clearTimeout(persistT); persistT = 0; persistNow(); } }
+  if (typeof window !== 'undefined') { window.addEventListener('pagehide', flushPersist); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPersist(); }); }
+  function persistNow() {
     const data = JSON.stringify(draft);
     localSaved = false;
     try { localStorage.setItem(draftKey, data); localSaved = true; }
@@ -269,6 +278,7 @@
     sync();
   }
   window.JK_PROJECT = {
+    flush: flushPersist,
     initial, bind, edit, replace, checkpoint,
     start(name, source, load) {
       draft = { name, source, cloud: initial?.cloud || null };

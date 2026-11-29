@@ -378,8 +378,8 @@ tr.cur td{background:#2a2e36}
   #speed{order:-2}
   #slider{order:-1;flex:1 1 100%;min-width:0;height:36px;margin:0}
   #now{order:0;min-width:0;font-size:12px;flex:1 1 100%}
-  .bar select.only3d,#rec{order:1;flex:1 1 44%;font-size:14px;min-height:42px}
-  .bar label{font-size:13px;min-height:40px}
+  .bar select.only3d,#rec{order:1;flex:1 1 44%;font-size:14px;min-height:44px}
+  .bar label{font-size:13px;min-height:44px}
   .bar input[type=checkbox]{width:22px;height:22px}
   #reelcontrols{font-size:12px}
   aside{border-left:none;border-top:1px solid var(--line);overflow:visible}

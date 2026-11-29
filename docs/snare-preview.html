@@ -64,8 +64,8 @@ tr.cur td{background:#2a2e36}
   #speed{order:-2}
   #slider{order:-1;flex:1 1 100%;min-width:0;height:36px;margin:0}
   #now{order:0;min-width:0;font-size:12px;flex:1 1 100%}
-  .bar select.only3d,#rec{order:1;flex:1 1 44%;font-size:14px;min-height:42px}
-  .bar label{font-size:13px;min-height:40px}
+  .bar select.only3d,#rec{order:1;flex:1 1 44%;font-size:14px;min-height:44px}
+  .bar label{font-size:13px;min-height:44px}
   .bar input[type=checkbox]{width:22px;height:22px}
   #reelcontrols{font-size:12px}
   aside{border-left:none;border-top:1px solid var(--line);overflow:visible}
@@ -198,9 +198,19 @@ const SA = FB ? {step: 0.16, grp: 0.26, major: 0.42} : F.type === 'gym' ? {step:
 const isMul = (v, s) => Math.abs(v / s - Math.round(v / s)) < 1e-9;
 const ramp = (p, lo, hi) => { const t = Math.max(0, Math.min(1, (p - lo) / (hi - lo))); return t * t * (3 - 2 * t); };
 const OVL = ['#sides span', '#tools', '#zoomctl', '#zpct', '#mblasso', '#selbar:not(.none)', '#errbanner'];
-function redraw() {
+// 画面の大きさ・位置は毎回測らず、拡大・移動（viewBox の変化だけ）のときは、直前に測った矩形から行列を計算する（ピンチ中のレイアウト強制を避ける）
+let rc = null;
+function redraw(fast) {
   if (!svg.isConnected) return;
-  const m = svg.getScreenCTM(), r = svg.getBoundingClientRect();
+  let m, r;
+  const vb = fast === true && rc && performance.now() - rc.t < 300 ? (svg.getAttribute('viewBox') || '').trim().split(/\s+/).map(Number) : null;
+  if (vb && vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+    r = rc.r; const sc = Math.min(r.width / vb[2], r.height / vb[3]);
+    m = {a: sc, e: r.left + (r.width - vb[2] * sc) / 2 - vb[0] * sc, f: r.top + (r.height - vb[3] * sc) / 2 - vb[1] * sc};
+  } else {
+    m = svg.getScreenCTM(); r = svg.getBoundingClientRect(); rc = null;
+    if (m && r.width && r.height && m.a) rc = {r, t: performance.now(), ov: null};
+  }
   if (!m || !r.width || !r.height || !m.a) return;
   const cfg = jkField.cfg, dpr = window.devicePixelRatio || 1, a = m.a, e = m.e, f = m.f;
   dyn.setAttribute('transform', `matrix(${1 / a} 0 0 ${1 / a} ${-e / a} ${-f / a})`);   // 以降は画面の px 座標で描く
@@ -290,7 +300,8 @@ function redraw() {
   // -- 距離のラベル（中心からの m）: 画面の端に張り付いて、ズームしても読める --
   lab.replaceChildren();
   if (!cfg.labels) return;
-  const ov = OVL.flatMap(q => [...document.querySelectorAll(q)]).map(n => n.getBoundingClientRect()).filter(q => q.width > 0);
+  const ov = rc && rc.ov ? rc.ov : OVL.flatMap(q => [...document.querySelectorAll(q)]).map(n => n.getBoundingClientRect()).filter(q => q.width > 0);
+  if (rc) rc.ov = ov;
   const lbl = (cx, cy, s) => {
     const w = s.length * 6.6 + 6, h = 14;
     if (cx - w / 2 < r.left + 2 || cx + w / 2 > r.right - 2) return;
@@ -315,10 +326,11 @@ function redraw() {
 }
 // 画面の大きさ・拡大・移動が変わったら描き直す（描画前に同期で）
 let off = [];
-if (typeof MutationObserver !== 'undefined') { const mo = new MutationObserver(redraw); mo.observe(svg, {attributes: true, attributeFilter: ['viewBox']}); off.push(() => mo.disconnect()); }
-if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(redraw); ro.observe(svg); off.push(() => ro.disconnect()); }
-window.addEventListener('resize', redraw); off.push(() => window.removeEventListener('resize', redraw));
-jkField.live.add(redraw); off.push(() => jkField.live.delete(redraw));
+if (typeof MutationObserver !== 'undefined') { const mo = new MutationObserver(() => redraw(true)); mo.observe(svg, {attributes: true, attributeFilter: ['viewBox']}); off.push(() => mo.disconnect()); }
+if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(() => redraw()); ro.observe(svg); off.push(() => ro.disconnect()); }
+const rdFresh = () => redraw();
+window.addEventListener('resize', rdFresh); off.push(() => window.removeEventListener('resize', rdFresh));
+jkField.live.add(rdFresh); off.push(() => jkField.live.delete(rdFresh));
 svg.__jkFieldOff = () => { off.forEach(f => f()); svg.__jkFieldOff = null; };
 redraw();
 
