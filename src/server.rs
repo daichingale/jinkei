@@ -13,6 +13,12 @@ pub const EDITOR: &str = include_str!("editor.html");
 const UX_CSS: &str = include_str!("ux.css");
 const UX_CORE_JS: &str = include_str!("ux_core.js");
 const UX_JS: &str = include_str!("ux.js");
+// PC・タブレットの画面まわり（メニューバー・ツールレール・インスペクタ・タイムラインドック・ステータスバー）
+const PCUI_CSS: &str = include_str!("pcui.css");
+const PCUI_JS: &str = include_str!("pcui.js");
+const PC_POWER_CSS: &str = include_str!("pc_power.css");
+const PC_POWER_CORE_JS: &str = include_str!("pc_power_core.js");
+const PC_POWER_JS: &str = include_str!("pc_power.js");
 const SC_CORE_JS: &str = include_str!("shortcuts_core.js");
 const SC_JS: &str = include_str!("shortcuts.js");
 const PARADE_JS: &str = include_str!("parade.js");
@@ -37,6 +43,11 @@ const EXAMPLES_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/examples.js"))
 pub fn editor_page() -> String {
     EDITOR
         .replace("__UX_CSS__", UX_CSS)
+        .replace("__PCUI_CSS__", PCUI_CSS)
+        .replace("__PCUI__", PCUI_JS)
+        .replace("__PC_POWER_CSS__", PC_POWER_CSS)
+        .replace("__PC_POWER_CORE__", PC_POWER_CORE_JS)
+        .replace("__PC_POWER__", PC_POWER_JS)
         .replace("__UI_ICONS__", UI_ICONS_JS)
         .replace("__EXAMPLES__", EXAMPLES_JS)
         .replace("__UX_CORE__", UX_CORE_JS)

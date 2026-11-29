@@ -1,5 +1,52 @@
 // 初心者向けUI: ようこそ・かんたん作成・ガイドツアー・ヘルプ・ピッカー・やさしい警告・タッチ操作。
 // editor.html の本体スクリプトの後に読み込まれ、そのグローバル（M, R, sel, edited …）を使う。
+// ====================================================================================================
+// window.jkUI — 画面まわり（メニューバー・インスペクタ・下のドック・ステータスバー）に、あとから機能を足す入口。
+//   ほかの機能（Pyware 系の追加機能など）は、これを「あれば使う」形で呼ぶ（if (window.jkUI) …）。
+//   画面を描くのは src/pcui.js（いちばん最後に読む）。それより前に呼んでも取りこぼさない（登録は溜めておき、あとで反映）。
+//   スマホ（html.mp）では、インスペクタ（下のシート）のタブとステータスだけが使われ、メニューバーは出ない。
+//
+//   jkUI.registerPanel({id, title, icon, render, where, order, adv, onShow})
+//     id      一意な名前（英数字・-）。 title: 画面に出す名前（日本語）。 icon: jkIcon の名前、または '<svg…>' の文字列。
+//     where   'inspector'（右のインスペクタにタブとして足す。既定）／ 'bottom'（下のドックにタブとして足す）／
+//             'float'（動かせる小さなウィンドウ。表示メニューと jkUI.openPanel(id) で開く）
+//     render  (container, ctx) => void | string | Node。パネルを開いたとき・画面が更新されるたびに呼ばれる（見えているときだけ）。
+//             container は空にして渡される。string は innerHTML、Node は appendChild される。ctx = {id, where, ui}。
+//     adv     true なら、かんたんモードでは隠す。 onShow: 開いた瞬間に1回呼ばれる。
+//   jkUI.registerMenuItem({menu, id, label, action, shortcutId, icon, when, adv, sep})
+//     menu        'ファイル'｜'編集'｜'表示'｜'選択'｜'ツール'｜'セット'｜'再生'｜'書き出し'｜'ヘルプ'（それ以外の名前なら新しいメニューができる）
+//     action      () => void。 shortcutId: ショートカット表（shortcuts.js の def の id）にあれば、キーが右に出る。
+//     when        () => boolean|'disabled'。 false で隠す／'disabled' で灰色にする。 sep: true なら、この項目の前に区切り線。
+//   jkUI.registerStatus({id, render, align, title, onClick})
+//     render () => string | Node | null（null で隠す）。 align: 'left'（既定）｜'right'。 画面更新・ポインタ移動のたびに呼ばれる。
+//   jkUI.toast(msg, kind, ms)      kind: 'ok'｜'info'｜'err'
+//   jkUI.openPanel(id) / closePanel(id) / togglePanel(id) / refresh() / onReady(fn) / panels() / isMobile()
+//   既存の登録は jkUI.panels() で見られる。設定（幅・高さ・開閉・テーマ・文字サイズ）は localStorage の 'jk_pcui_v1'。
+// ====================================================================================================
+(function () {
+'use strict';
+if (window.jkUI) return;
+const Q = {panels: [], menus: [], status: [], ready: false, bound: null, waits: []};
+const need = (o, what) => { if (!o || typeof o !== 'object' || !o.id) throw new Error('jkUI.' + what + ': id が要ります'); };
+const ui = window.jkUI = {
+  version: 1,
+  registerPanel(o) { need(o, 'registerPanel'); if (!o.title) o.title = o.id; o.where = ['inspector', 'bottom', 'float'].includes(o.where) ? o.where : 'inspector'; const i = Q.panels.findIndex(x => x.id === o.id); if (i >= 0) Q.panels[i] = o; else Q.panels.push(o); if (Q.bound) Q.bound.addPanel(o); return o.id; },
+  registerMenuItem(o) { need(o, 'registerMenuItem'); if (!o.menu) o.menu = 'ツール'; const i = Q.menus.findIndex(x => x.id === o.id); if (i >= 0) Q.menus[i] = o; else Q.menus.push(o); if (Q.bound) Q.bound.addMenuItem(o); return o.id; },
+  registerStatus(o) { need(o, 'registerStatus'); const i = Q.status.findIndex(x => x.id === o.id); if (i >= 0) Q.status[i] = o; else Q.status.push(o); if (Q.bound) Q.bound.addStatus(o); return o.id; },
+  toast(msg, kind, ms) { if (typeof window.uxToast === 'function') window.uxToast(msg, kind, ms); },
+  openPanel(id) { return Q.bound ? Q.bound.openPanel(id) : false; },
+  closePanel(id) { return Q.bound ? Q.bound.closePanel(id) : false; },
+  togglePanel(id) { return Q.bound ? Q.bound.togglePanel(id) : false; },
+  refresh() { if (Q.bound) Q.bound.refresh(); },
+  onReady(fn) { if (Q.ready) { try { fn(ui); } catch (e) { console.error('jkUI.onReady', e); } } else Q.waits.push(fn); },
+  panels() { return Q.panels.map(p => ({id: p.id, title: p.title, where: p.where})); },
+  isMobile() { return document.documentElement.classList.contains('mp'); },
+  // pcui.js が呼ぶ（外からは使わない）
+  _q: Q,
+  _bind(b) { Q.bound = b; Q.panels.slice().forEach(p => b.addPanel(p)); Q.menus.slice().forEach(m => b.addMenuItem(m)); Q.status.slice().forEach(s => b.addStatus(s)); Q.ready = true; Q.waits.splice(0).forEach(fn => { try { fn(ui); } catch (e) { console.error('jkUI.onReady', e); } }); }
+};
+})();
+
 (function () {
 'use strict';
 const X = window.JKX;

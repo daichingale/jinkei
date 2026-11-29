@@ -8,6 +8,7 @@ __HEAD_LINKS__
 <script>/* スマホ判定: 画面が狭い（760px以下）か、タッチ端末の横向き（高さ500px以下）なら html.mp を付ける。描画前に決めてちらつきを防ぐ */
 (function(){var d=document.documentElement,q='(max-width:760px),(pointer:coarse) and (max-height:500px)',m=window.matchMedia?matchMedia(q):null;
 function f(){var on=m?m.matches:innerWidth<=760;d.classList.toggle('mp',on);d.classList.toggle('mp-land',on&&innerWidth>innerHeight);}
+try{var _p=JSON.parse(localStorage.getItem('jk_pcui_v1')||'null');if(_p){var _t=_p.theme==='auto'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):_p.theme;if(_t&&_t!=='dark')d.setAttribute('data-theme',_t);if(_p.fs&&_p.fs!=='m')d.setAttribute('data-fs',_p.fs);}}catch(e){}
 f();if(m){if(m.addEventListener)m.addEventListener('change',f);else if(m.addListener)m.addListener(f);}addEventListener('resize',f);addEventListener('orientationchange',f);})();</script>
 <style>
 :root{--bg:#14161a;--panel:#1c1f25;--panel2:#23272f;--line:#2e333c;--fg:#e8e9ec;--mut:#99a0ab;--acc:#ffd23f;--bad:#ff6b6b;--ok:#6fdc8c;--blue:#5b8def}
@@ -265,10 +266,16 @@ __UX_CSS__
 </style>
 <style id="mobile-css">/* スマホ（src/mobile.css） */
 __MOBILE_CSS__
+</style>
+<style id="pcui-css">/* PC・タブレットの画面まわり（src/pcui.css） */
+__PCUI_CSS__
+</style>
+<style id="pcpower-css">/* PC の便利機能（src/pc_power.css）。PC-POWER-HOOK */
+__PC_POWER_CSS__
 </style></head><body>
 __BOOT__
-<header>
-  <h1>陣形エディタ</h1><span id="fname"></span><span id="status">読み込み中</span>
+<header id="appbar">
+  <h1>陣形エディタ</h1><nav id="menubar" role="menubar" aria-label="メニュー"></nav><span id="fname"></span><span id="status">読み込み中</span>
   <div class="modesw" id="modesw" role="group" aria-label="操作モード"><button type="button" data-mode="easy" title="むずかしい項目をかくして、やることを案内します">かんたん</button><button type="button" data-mode="pro" title="すべての機能（コード・数値入力など）を表示します">詳細</button></div>
   <span class="projectstate" id="projectstate" hidden><span id="draftstatus" role="status"></span><span id="syncstatus" role="status"></span></span>
   <span class="sp"></span>
@@ -282,6 +289,7 @@ __BOOT__
   <button id="save" class="pri" title="Ctrl+S">保存</button>
 </header>
 <main>
+  <aside id="rail" aria-label="ツール"></aside>
   <div id="center">
     <div id="canvaswrap"><div id="errbanner"></div><svg id="svg"></svg><div id="sides" aria-hidden="true"><span class="l">← 下手</span><span class="r">上手 →</span><span class="b">▼ 客席</span></div>
       <div id="zoomctl"><button id="zin" title="拡大（2本指でつまんでも拡大できます）" aria-label="拡大">＋</button><button id="zout" title="縮小" aria-label="縮小">−</button><button id="zfit" title="全体を表示" aria-label="全体を表示">⤢</button></div>
@@ -291,6 +299,7 @@ __BOOT__
     </div>
     <div id="nextbar" role="status" aria-live="polite"></div>
     <div id="selbar" class="none" role="toolbar" aria-label="選んだ人への操作"></div>
+    <div class="splitter h" id="split-b" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="タイムラインの高さ（ドラッグ・矢印キーで変更）" title="ドラッグでタイムラインの高さを変える（ダブルクリックでもとに戻す）"></div>
     <div id="timeline">
       <div id="tlbar">
         <button id="tlplay" title="ショー全体を再生 (Space)">▶ 全体を再生</button>
@@ -312,6 +321,7 @@ __BOOT__
       <span id="info"></span>
     </div>
   </div>
+  <div class="splitter v" id="split-r" role="separator" aria-orientation="vertical" tabindex="0" aria-label="右のパネルの幅（ドラッグ・矢印キーで変更）" title="ドラッグで右のパネルの幅を変える（ダブルクリックでもとに戻す）"></div>
   <div id="right">
     <div class="tabs">
       <button data-p="pset" class="on">隊形</button><button data-p="psec">セクション</button><button data-p="pshow">ショー</button><button data-p="pscore">楽譜</button><button data-p="pwarn">チェック</button><span class="tsep">上級</span><button data-p="pcode" class="adv">コード</button>
@@ -325,6 +335,7 @@ __BOOT__
     <div class="pane" id="pwarn"></div>
   </div>
 </main>
+<footer id="statusbar" role="status" aria-label="ステータスバー"></footer>
 <div id="print"></div>
 <div id="printmenu" role="menu" hidden></div>
 <div id="ctx"></div>
@@ -556,7 +567,7 @@ function setStatusFromState() {
 // ================= 会場の言葉（ドットシートと同じ言い方） =================
 const F = () => R.data.field;
 const isFB = () => F().type === 'football';
-const DOT = () => (isFB() ? 0.95 : 0.34) * (window.JK_DOT_SCALE || 1);
+const DOT = () => (isFB() ? 1.05 : 0.38) * (window.JK_DOT_SCALE || 1);   // 見やすいように、人の丸は少し大きめ
 const HND = () => (isFB() ? 1.3 : 0.45) * (window.JK_DOT_SCALE || 1);
 const unitLen = v => isFB() ? `${fmt1(v)}歩` : `${fmt1(v)}m`;
 // 5m ポイント + 歩（1歩 = ショー設定の stride。既定 62.5cm = 5m を 8 歩）。ドットシートと同じ言い方
@@ -711,13 +722,13 @@ function drawCanvas(anim) {
   const bad = new Set(D.warnings.filter(w => w.set === k).flatMap(w => w.who));
   if (prev && $('showprev').checked) {
     for (let i = 0; i < prev.length; i++) {
-      el('circle', {cx: prev[i][0], cy: Y(prev[i][1]), r: DOT() * 0.6, fill: 'none', stroke: secColor(i), 'stroke-width': DOT() * 0.15, opacity: 0.45}, layers.ghost);
+      el('circle', {cx: prev[i][0], cy: Y(prev[i][1]), r: DOT() * 0.62, fill: secColor(i), 'fill-opacity': 0.1, stroke: secColor(i), 'stroke-width': DOT() * 0.12, opacity: 0.34}, layers.ghost);   // 前のセットは、うすく（今の丸と混ざらないように）
       const rt = D.sets[k].route && D.sets[k].route[i];
       if (rt || Math.hypot(prev[i][0] - cur[i][0], prev[i][1] - cur[i][1]) > 1e-6) {
         const bd = (D.sets[k].bend || [])[i] || 0, n = bd ? 16 : 1, pts = [];
         if (rt) rt.forEach(q => pts.push(`${q[0]},${Y(q[1])}`));
         else for (let j = 0; j <= n; j++) { const q = jkArc(prev[i], cur[i], bd, j / n); pts.push(`${q[0]},${Y(q[1])}`); }
-        el('polyline', {points: pts.join(' '), fill: 'none', stroke: secColor(i), 'stroke-width': DOT() * 0.12, opacity: 0.4}, layers.paths);
+        el('polyline', {points: pts.join(' '), fill: 'none', stroke: secColor(i), 'stroke-width': DOT() * 0.1, opacity: 0.3}, layers.paths);
       }
     }
   }
@@ -727,10 +738,10 @@ function drawCanvas(anim) {
   dotEls = [];
   for (let i = 0; i < pos.length; i++) {
     const dim = mem && !mem.has(i) && !sel.has(i);
-    if (sel.has(i)) el('circle', {cx: pos[i][0], cy: Y(pos[i][1]), r: DOT() * 1.75, fill: '#5b8def', opacity: 0.3, 'pointer-events': 'none'}, layers.dots);
+    if (sel.has(i)) el('circle', {cx: pos[i][0], cy: Y(pos[i][1]), r: DOT() * 1.85, fill: '#5b8def', 'fill-opacity': 0.3, stroke: '#9bbcff', 'stroke-width': DOT() * 0.1, 'stroke-opacity': 0.85, 'pointer-events': 'none'}, layers.dots);
     const c = el('circle', {cx: pos[i][0], cy: Y(pos[i][1]), r: DOT(), fill: secColor(i), opacity: dim ? 0.35 : 1, 'data-i': i,
-      stroke: sel.has(i) ? '#8fb3ff' : bad.has(i) ? '#ff6b6b' : (mem && mem.has(i) ? '#ffd23f' : '#000'),
-      'stroke-width': (sel.has(i) || bad.has(i) || (mem && mem.has(i))) ? DOT() * 0.38 : DOT() * 0.15, style: 'cursor:move'}, layers.dots);
+      stroke: sel.has(i) ? '#fff' : bad.has(i) ? '#ff6b6b' : (mem && mem.has(i) ? '#ffd23f' : '#0a0c10'),
+      'stroke-width': (sel.has(i) || bad.has(i) || (mem && mem.has(i))) ? DOT() * 0.34 : DOT() * 0.2, style: 'cursor:move'}, layers.dots);
     c.addEventListener('pointerdown', e => dotDown(e, i));
     dotEls[i] = c;
     if (!anim) { const tt = FLD.el('title', {}, c); tt.textContent = `${D.performers[i].id}（${D.sections[D.performers[i].sec].label}）　${dShort(pos[i])}`; }
@@ -2205,7 +2216,7 @@ function renderSetPane() {
       <b>描く</b>: 左の道具（<kbd>L</kbd> 直線・<kbd>A</kbd> 弧・<kbd>C</kbd> 円・<kbd>P</kbd> 曲線・<kbd>F</kbd> フォロー・<kbd>B</kbd> ブロック）で、人を選んでから画面にドラッグ。<br>
       <b>整える</b>: 隊形を選ぶと <b style="color:#ffd23f">■ ●</b> で形を、<b>↻</b> で回転（5°ごと）、<b>⤡</b> で拡大縮小。<br>
       <b>人を動かす</b>: ドットをドラッグ。<kbd>Shift</kbd>/<kbd>Ctrl</kbd>+クリックで追加選択、何もない所をドラッグで範囲選択。選んだ人は枠の ↻ ⤡ ✥ でまとめて回転・拡大・移動。右クリックでメニュー。<br>
-      吸着は下のバーで設定（ドラッグ中 <kbd>Shift</kbd> で吸着なし）。</div>`;
+      吸着は「表示」の設定（タイムライン右の「表示」ボタン）で変えられます（ドラッグ中 <kbd>Shift</kbd> で吸着なし）。</div>`;
   $('pset').innerHTML = h;
   renderSelCard();
   $('addstmt').onclick = () => {
@@ -2699,7 +2710,8 @@ $('printbtn').onclick = e => {
   const k = Math.min(curSet, R.data.sets.length - 1), one = sel.size === 1 ? [...sel][0] : -1;
   m.innerHTML = `<button data-pk="set">いまのセットの隊形図<small>セット ${esc(R.data.sets[k].name)}・A4 横</small></button><button data-pk="sets">全セットの隊形図<small>${R.data.sets.length}ページ・A4 横</small></button>` +
     `<button data-pk="one" ${one < 0 ? 'disabled' : ''}>選んだ人のドットシート<small>${one < 0 ? '人を1人選ぶと使えます' : esc(R.data.performers[one].id) + '・自分のポイントを丸で囲んだ図つき'}</small></button><button data-pk="all">全員分のドットシート<small>${R.data.performers.length}ページ・A4 縦</small></button>`;
-  const r = $('printbtn').getBoundingClientRect(); m.style.top = r.bottom + 6 + 'px'; m.style.left = Math.max(8, Math.min(innerWidth - 270, r.left)) + 'px'; m.hidden = false;
+  let r = $('printbtn').getBoundingClientRect(); if (!r.width) r = {bottom: 56, left: innerWidth - 300};   // ボタンが見えない（メニューから開いた）ときは右上に出す
+  m.style.top = r.bottom + 6 + 'px'; m.style.left = Math.max(8, Math.min(innerWidth - 270, r.left)) + 'px'; m.hidden = false;
   m.querySelectorAll('button').forEach(b => b.onclick = () => {
     m.hidden = true; const D = R.data, t = b.dataset.pk;
     if (t === 'set') { const one1 = Object.assign({}, D, {sets: [D.sets[k]]}); jkField.print(one1, 'sets'); }
@@ -2819,10 +2831,19 @@ __PW_UI__
 <script>/* drill tools ui（描画・選択・編集ツール。src/drilltools_ui.js。ショートカットの前に読む） */
 __DT_UI__
 </script>
+<script>/* pc power core（PC の便利機能の計算。src/pc_power_core.js） */
+__PC_POWER_CORE__
+</script>
+<script>/* pc power（PC の便利機能の画面。src/pc_power.js。ショートカットの前に読む） // PC-POWER-HOOK */
+__PC_POWER__
+</script>
 <script>/* shortcuts */
 __SC__
 </script>
 <script>/* mobile */
 __MOBILE__
+</script>
+<script>/* pcui（PC・タブレットの画面まわり。src/pcui.js。最後に読む） */
+__PCUI__
 </script>
 </body></html>

@@ -216,6 +216,8 @@ const EX = {
   play(a) { if (a.from === 'set') API.playFromSet(); else if (playing) stopPlay(); else API.runAction('play'); },
   stop() { stopPlay(); },
   view_3d() { $('preview').click(); },
+  view_onion() { API.runAction('pc-onion'); }, view_paths() { API.runAction('pc-paths'); }, view_heat() { API.runAction('pc-heat'); }, view_minimap() { API.runAction('pc-minimap'); },
+  export_csv() { API.runAction('pc-export-csv'); }, present() { API.runAction('pc-present'); },
   export_video() { $('video').click(); },
   print() { $('printbtn').click(); },
   async save() { await save(); },
@@ -271,7 +273,7 @@ async function splitLike(mode, a) {
 
 // ===================================================================== 1つの指示（複合も）を実行。元に戻すのは1回
 let running = false;
-const READONLY = /^(select|play|stop|view_3d|export_video|print|help|zoom|names|tool|grid|snap|set_goto|set_next|set_prev|copy_members|set_copy|undo|redo|save|parade)/;
+const READONLY = /^(select|play|stop|view_3d|view_onion|view_paths|view_heat|view_minimap|export_csv|present|export_video|print|help|zoom|names|tool|grid|snap|set_goto|set_next|set_prev|copy_members|set_copy|undo|redo|save|parade)/;
 async function runCommand(steps, text) {
   if (running) return {ok: false, msg: '前の指示を実行中です'};
   if (!showReady()) return {ok: false, msg: 'ショーを読み込めていないため、実行できません。エラーを直してからお試しください'};

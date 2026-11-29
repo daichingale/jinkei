@@ -165,9 +165,10 @@ const JKReports = (function () {
     const per = Math.max(1, o.perPage || 6);
     const rowsHtml = D.sets.map((s, k) => {
       const sl = sectionLines(D, k), setMeta = (o.setMeta && o.setMeta[k]) || {};
-      const lead = `<tr class="setrow"><td class="hd k" rowspan="${sl.length + 1}">${esc(s.name)}${setMeta.r ? `<div class="small">リハ ${esc(setMeta.r)}</div>` : ''}</td><td class="hd" colspan="3">${k ? `カウント ${cntRange(D, k)}（${fmt1(s.counts)}拍${s.hold ? '＋ホールド' + fmt1(s.hold) : ''}）` : `開始位置${s.hold ? '（' + fmt1(s.hold) + '拍 静止）' : ''}`}　テンポ ${fmt1(s.tempo || D.tempo)}　${mmss(tm.per[k].from)}〜${mmss(tm.per[k].to)}${setMeta.m ? `　小節 ${esc(setMeta.m)}` : ''}${setMeta.n ? `<div class="small">${esc(setMeta.n)}</div>` : ''}</td></tr>`;
+      const lead = `<tr class="setrow"><td class="hd k" rowspan="${sl.length + 1 + (setMeta.n ? 1 : 0)}">${esc(s.name)}${setMeta.r ? `<div class="small">リハ ${esc(setMeta.r)}</div>` : ''}</td><td class="hd" colspan="3">${k ? `カウント ${cntRange(D, k)}（${fmt1(s.counts)}拍${s.hold ? '＋ホールド' + fmt1(s.hold) : ''}）` : `開始位置${s.hold ? '（' + fmt1(s.hold) + '拍 静止）' : ''}`}　テンポ ${fmt1(s.tempo || D.tempo)}　${mmss(tm.per[k].from)}〜${mmss(tm.per[k].to)}${setMeta.m ? `　小節 ${esc(setMeta.m)}` : ''}${setMeta.n ? `<div class="small">${esc(setMeta.n)}</div>` : ''}</td></tr>`;
       const body = sl.map(r => `<tr class="setrow"><td class="c">${sym(D, r.si, 13)} ${esc(D.sections[r.si].label)}</td><td class="n">${r.of && r.of !== r.n ? r.n + '/' + r.of : r.n}人</td><td>${r.sub ? '↳ ' : ''}${esc(r.text)}${r.who ? ` <span class="mut small">（${esc(r.who)}）</span>` : ''}</td></tr>`).join('');
-      return lead + body;
+      const noteRow = setMeta.n ? `<tr class="setrow"><td colspan="3" class="small"><b>メモ</b> ${esc(setMeta.n)}</td></tr>` : '';   // PC-POWER: セットのメモ（PC の便利機能）
+      return lead + body + noteRow;
     });
     // ページに分ける: セットの行を、おおむね 1 ページに per セットずつ
     const pages = []; for (let i = 0; i < rowsHtml.length; i += per) pages.push(rowsHtml.slice(i, i + per));
@@ -194,14 +195,14 @@ const JKReports = (function () {
   function performerPage(D, i, o) {
     o = o || {};
     const f = FIELD(), p = D.performers[i], sec = D.sections[p.sec], mt = (o.meta && o.meta.show) || {}, name = o.meta && o.meta.cast && o.meta.cast[p.id];
-    const size = o.size === 'a4' ? 'a4p' : 'a5', fb = isFB(D);
+    const size = o.size === 'a4' ? 'a4p' : 'a5', fb = isFB(D), mnote = (o.meta && o.meta.pcmember && o.meta.pcmember[p.id]) || '';   // PC-POWER: 人ごとのメモ
     const rows = memberRows(D, i);
     const qrUrl = o.share && o.share.url ? o.share.url(p.id) : '';
     const qr = qrUrl ? `<div class="qr">${qrSvg(qrUrl, o.share.ecc)}<div class="qrnote">${o.share.tooBig ? 'スマホで読み取ると陣形エディタが開きます（ショーのファイルを開くと自分のシートを表示）' : 'スマホで読み取ると、自分の動きを見られます'}</div></div>` : '';
     const chart = f ? f.printSvg(D, {who: i, maxH: size === 'a4p' ? '125mm' : '78mm', cssW: fb ? 700 : 520}) : '';
     const legend = f ? f.printLegend(D) : '';
     return `<section class="rpg ${size} perf" data-who="${esc(p.id)}"><div class="hdr"><div class="sym">${sym(D, p.sec, 28)}</div><div class="t"><h2><span class="big">${esc(p.id)}</span>${name ? '　' + esc(name) : ''}</h2><div class="sub" style="margin:0">${esc(sec.label)}${sec.instrument ? '（' + esc(instrName(sec.instrument)) + '）' : ''} ／ ${esc(D.name)}${mt.venue ? ' ／ ' + esc(mt.venue) : ''}${mt.date ? ' ／ ' + esc(mt.date) : ''}</div></div>${qr}</div>
-<div class="chart">${chart}</div>${size === 'a4p' ? legend : ''}
+<div class="chart">${chart}</div>${size === 'a4p' ? legend : ''}${mnote ? `<p class="small" style="border-left:3px solid #999;padding:1mm 2.5mm;margin:2mm 0;background:#f4f4f4"><b>メモ</b> ${esc(mnote)}</p>` : ''}
 <table class="rt"><thead><tr><th>セット</th><th>カウント</th><th>位置（${fb ? 'ヤードライン' : 'センター・5mポイント'}から）</th><th>移動</th><th>向き・備考</th></tr></thead><tbody>${rows.map(r => `<tr><td class="k">${esc(r.name)}</td><td class="c">${esc(r.counts)}${r.hold && r.k ? `<div class="small">＋ホールド${fmt1(r.hold)}</div>` : ''}</td><td><b>${esc(r.h)}</b><br><b>${esc(r.v)}</b></td><td>${r.mv}</td><td>${esc(r.face)}${r.extra ? `<div class="small">${esc(r.extra)}</div>` : ''}</td></tr>`).join('')}</tbody></table>
 <p class="small mut">${fb ? '歩数は 8 to 5（5ヤード＝8歩）' : `1ポイント = 5m = ${fmt1(5 / stepUnit(D))}歩`}。下手＝舞台に向かって左・上手＝右（客席から見て）。</p>${footer(D, o, `${i + 1}/${D.performers.length}`)}</section>`;
   }
@@ -265,7 +266,7 @@ ${mt.memo ? `<div class="pnote" style="max-width:150mm;margin:4mm auto;text-alig
     for (const k of sets) {
       const s = D.sets[k]; if (!s) continue;
       const meta = o.setMeta && o.setMeta[k] || {};
-      const sub = [s.counts ? `カウント ${cntRange(D, k)}` : '', `テンポ ${fmt1(s.tempo || D.tempo)}`, meta.r ? 'リハ ' + esc(meta.r) : '', meta.m ? '小節 ' + esc(meta.m) : ''].filter(Boolean).join('　');
+      const sub = [s.counts ? `カウント ${cntRange(D, k)}` : '', `テンポ ${fmt1(s.tempo || D.tempo)}`, meta.r ? 'リハ ' + esc(meta.r) : '', meta.m ? '小節 ' + esc(meta.m) : '', meta.n ? 'メモ ' + esc(meta.n) : ''].filter(Boolean).join('　');
       if (k > 0 && every > 0 && s.counts > every) {
         for (let c = every; c < s.counts - 1e-9; c += every) page(k, posAt(D, s.start + c, o.state), `セット ${esc(s.name)} の ${fmt1(c)} カウント目`, `セット ${esc(D.sets[k - 1].name)} → ${esc(s.name)} の途中`);
       }
