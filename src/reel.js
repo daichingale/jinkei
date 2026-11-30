@@ -110,6 +110,17 @@ const jkReel = (function () {
     g.strokeStyle = 'rgba(150,157,172,.8)'; g.lineWidth = 1.6; g.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
     const [cx, cy] = m.px(sp.center[0], sp.center[1]);
     g.fillStyle = 'rgba(150,157,172,.95)'; g.fillRect(cx - 1, 0, 2, H); g.fillRect(0, cy - 1, W, 2);
+    for (const mk of F.marks || []) {   // 床の印（20m の枠・線・円・斜線エリアの枠・文字）
+      if (!mk.visible) continue;
+      g.strokeStyle = mk.color; g.fillStyle = mk.color; g.globalAlpha = 0.75; g.lineWidth = Math.min(3.5, Math.max(1.2, mk.width / (F.type === 'football' ? 0.5715 : 1) * scale));
+      if (mk.kind === 'rect' || mk.kind === 'hatch') {
+        const r = mk.kind === 'rect' ? [mk.at[0] - mk.w / 2, mk.at[1] - mk.d / 2, mk.at[0] + mk.w / 2, mk.at[1] + mk.d / 2] : [Math.min(mk.a[0], mk.b[0]), Math.min(mk.a[1], mk.b[1]), Math.max(mk.a[0], mk.b[0]), Math.max(mk.a[1], mk.b[1])];
+        const p0 = m.px(r[0], r[3]), p1 = m.px(r[2], r[1]); g.strokeRect(p0[0], p0[1], p1[0] - p0[0], p1[1] - p0[1]);
+      } else if (mk.kind === 'line') { const p0 = m.px(mk.a[0], mk.a[1]), p1 = m.px(mk.b[0], mk.b[1]); g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke(); }
+      else if (mk.kind === 'circle') { const c0 = m.px(mk.at[0], mk.at[1]); g.beginPath(); g.arc(c0[0], c0[1], mk.r * scale, 0, 7); g.stroke(); }
+      else if (mk.kind === 'text') { const c0 = m.px(mk.at[0], mk.at[1]); g.font = `700 ${Math.max(8, Math.min(28, mk.size * scale))}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(mk.text, c0[0], c0[1]); }
+      g.globalAlpha = 1;
+    }
     if (F.type !== 'football') {
       g.font = '700 8px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = AXIS;
       for (let v = sp.major; v < Math.max(Math.abs(lx1 - sp.center[0]), Math.abs(sp.center[0] - lx0)); v += sp.major) for (const s of [-1, 1]) {

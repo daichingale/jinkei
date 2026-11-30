@@ -588,6 +588,111 @@ class Parser {
     throw this.err('数値が必要です');
   }
 
+  // ---- floor ブロック（床の印）----
+  onoff() {
+    const t = this.cur();
+    if (t.t === 'id') {
+      if (['on', 'オン', 'あり', 'true', 'yes'].includes(t.v)) { this.bump(); return true; }
+      if (['off', 'オフ', 'なし', 'false', 'no'].includes(t.v)) { this.bump(); return false; }
+    }
+    throw this.err('on / off が必要です');
+  }
+  pt2() {
+    this.expectSym('(');
+    const x = this.num();
+    this.expectSym(',');
+    const y = this.num();
+    this.expectSym(')');
+    return [x, y];
+  }
+  posNum(what) {
+    const p = this.pos();
+    const v = this.num();
+    if (!(v > 0.0)) throw at_(p.line, p.col, `${what}は正の数にしてください`);
+    return v;
+  }
+  floorBlock() {
+    this.expectSym('{');
+    const fl = { size: null, marks: [] };
+    for (;;) {
+      if (this.isSym('}')) { this.bump(); break; }
+      if (this.eatSym(';')) continue;
+      const note = this.lead();
+      if (this.cur().t === 'eof') throw this.err("'}' で閉じられていません");
+      const [kw, kp] = this.ident();
+      if (kw === 'size' || kw === '大きさ') {
+        const w = this.posNum('フロアの大きさ');
+        this.expectKw('x');
+        const d = this.posNum('フロアの大きさ');
+        fl.size = [w, d];
+        continue;
+      }
+      const kind = Object.prototype.hasOwnProperty.call(FLOOR_ALIAS, kw) ? FLOOR_ALIAS[kw] : null;
+      if (kind === null) throw at_(kp.line, kp.col, `floor の中の「${kw}」が分かりません（size / frame / square / rect / cross / points / grid / line / circle / point / text / hatch / venue）`);
+      const m = newMark(kind);
+      m.note = note;
+      switch (kind) {
+        case 'square': { const v = this.posNum('正方形の大きさ'); m.kind = 'rect'; m.w = v; m.d = v; break; }
+        case 'rect': { const w = this.posNum('四角の大きさ'); this.expectKw('x'); const d = this.posNum('四角の大きさ'); m.w = w; m.d = d; break; }
+        case 'points':
+          if (this.cur().t === 'num') {
+            const p = this.pos();
+            const v = this.num();
+            if (!(v >= 0.5 && v <= 100.0)) throw at_(p.line, p.col, 'points（ポイントの間隔）は 0.5〜100 で書いてください');
+            m.step = v;
+          }
+          break;
+        case 'grid':
+          if (this.eatKw('step') || this.eatKw('stride') || this.eatKw('歩')) { /* 歩ごと */ }
+          else if (this.cur().t === 'num') {
+            const p = this.pos();
+            const v = this.num();
+            if (!(v >= 0.1 && v <= 50.0)) throw at_(p.line, p.col, 'grid（格子の間隔）は 0.1〜50 で書いてください（歩ごとなら grid step）');
+            m.step = v;
+          }
+          break;
+        case 'line': case 'hatch':
+          m.a = this.pt2();
+          if (!(this.eatSym('->') || this.eatKw('to'))) throw this.err("'->' が必要です（例: line (-15, 0) -> (15, 0)）");
+          m.b = this.pt2();
+          break;
+        case 'circle': m.r = this.posNum('円の半径'); break;
+        case 'point': m.at = this.pt2(); break;
+        case 'text': m.text = this.string(); break;
+        default: break;
+      }
+      for (;;) {
+        const t = this.cur();
+        if (t.t !== 'id') break;
+        const k = t.v;
+        if (k === 'at' || k === '位置') { this.bump(); m.at = this.pt2(); }
+        else if (k === 'name' || k === '名前') { this.bump(); m.name = this.string(); }
+        else if (k === 'color' || k === '色') { this.bump(); m.color = this.string(); }
+        else if (k === 'width' || k === '太さ') { this.bump(); m.width = this.posNum('太さ'); }
+        else if (k === 'style' || k === '線種') {
+          this.bump();
+          const sp = this.cur();
+          if (sp.t !== 'id' && sp.t !== 'str') throw this.err('style の後には solid / dash / dot');
+          this.bump();
+          if (sp.v === 'solid' || sp.v === '実線') m.style = 'solid';
+          else if (sp.v === 'dash' || sp.v === 'dashed' || sp.v === '破線') m.style = 'dash';
+          else if (sp.v === 'dot' || sp.v === 'dotted' || sp.v === '点線') m.style = 'dot';
+          else throw at_(sp.line, sp.col, `線種「${sp.v}」が分かりません（solid / dash / dot）`);
+        }
+        else if (k === 'label' || k === 'ラベル') { this.bump(); m.label = this.onoff(); }
+        else if (k === 'hidden' || k === '非表示') { this.bump(); m.hidden = true; }
+        else if (k === 'lock' || k === 'locked' || k === '固定') { this.bump(); m.locked = true; }
+        else if (k === 'outside' || k === '外側') { this.bump(); m.outside = this.onoff(); }
+        else if ((k === 'size' || k === '大きさ') && m.kind === 'text') { this.bump(); m.size = this.posNum('文字の大きさ'); }
+        else if ((k === 'gap' || k === '間隔') && m.kind === 'hatch') { this.bump(); m.gap = this.posNum('斜線の間隔'); }
+        else break;
+      }
+      m.tail = this.tail();
+      fl.marks.push(m);
+    }
+    return fl;
+  }
+
   expr() {
     let l = this.term();
     for (;;) {
@@ -881,7 +986,7 @@ class Parser {
     this.expectSym('{');
     const s = {
       header, settings_notes: [], foot: [], field_given: false, name,
-      field: { k: 'gym', w: 30, d: 30 }, tempo: 120, clearance: null, maxstep: null, stride: null, look: null, grid: null, sections: [], sets: [], parts: [],
+      field: { k: 'gym', w: 30, d: 30 }, tempo: 120, clearance: null, maxstep: null, stride: null, look: null, grid: null, floor: null, sections: [], sets: [], parts: [],
     };
     const t0 = this.tail();
     if (t0 !== null) s.settings_notes.push(t0);
@@ -943,6 +1048,7 @@ class Parser {
           s.grid = { sp, ox, oy, color };
           break;
         }
+        case 'floor': case 'フロア': s.floor = this.floorBlock(); break;
         case 'look': case '見た目': {
           const lt = this.cur();
           if (lt.t !== 'id' && lt.t !== 'str') throw this.err('look の後には real / illust');
@@ -994,7 +1100,7 @@ class Parser {
           break;
         }
         default:
-          throw at_(kp.line, kp.col, `不明なキーワード「${kw}」（field / tempo / section / set / part / clearance / maxstep / stride / look / grid が使えます）`);
+          throw at_(kp.line, kp.col, `不明なキーワード「${kw}」（field / tempo / section / set / part / clearance / maxstep / stride / look / grid / floor が使えます）`);
       }
       if (!isItem) {
         const t = this.tail();
@@ -2427,9 +2533,108 @@ function buildSetBody(bc, k, prevSet) {
     return { set: setObj, handles: setHandles, members: setMembers, owner: owner.map((o) => (o ? o[0] : -1)) };
 }
 
+// ============================================================ floor（床の印）: 既定・既定値埋め・JSON
+const FLOOR_ALIAS = {
+  frame: 'frame', '枠': 'frame', 'フロア枠': 'frame', square: 'square', '正方形': 'square', rect: 'rect', '四角': 'rect', '長方形': 'rect',
+  cross: 'cross', '十字': 'cross', 'センター十字': 'cross', points: 'points', 'ポイント': 'points', 'ポイント格子': 'points',
+  grid: 'grid', '格子': 'grid', line: 'line', '線': 'line', circle: 'circle', '円': 'circle', point: 'point', '点': 'point',
+  text: 'text', '文字': 'text', hatch: 'hatch', '斜線': 'hatch', venue: 'venue', '会場': 'venue',
+};
+function newMark(kind) {
+  return { kind, name: null, color: null, width: null, style: null, label: null, hidden: false, locked: false, outside: null, at: null, a: null, b: null, w: null, d: null, r: null, step: null, size: null, gap: null, text: null, note: [], tail: null };
+}
+function floorArea(f) {
+  switch (f.kind) {
+    case 'football': return [-96.0, 96.0, 0.0, BSL];
+    case 'floor': return [-f.w / 2.0, f.w / 2.0, 0.0, f.d];
+    case 'gym': return [-f.w / 2.0, f.w / 2.0, -f.d / 2.0, f.d / 2.0];
+    default: return [-f.w / 2.0, f.w / 2.0, 0.0, f.d];
+  }
+}
+function floorRoom(f) {
+  const a = floorArea(f);
+  if (f.kind === 'gym') return [a[0] - GYM_MARGIN, a[1] + GYM_MARGIN, a[2] - GYM_MARGIN, a[3] + GYM_MARGIN];
+  if (f.kind === 'stage') return [a[0] - f.wing, a[1] + f.wing, a[2], a[3]];
+  return a;
+}
+function defaultMarks(f) {
+  const mk = (kind, o) => Object.assign(newMark(kind), o || {});
+  const grid1 = () => mk('grid', { hidden: true, step: 1.0 });
+  switch (f.kind) {
+    case 'gym': {
+      const v = [mk('frame')];
+      if (f.w >= 22.0 && f.d >= 22.0) v.push(mk('rect', { w: 20.0, d: 20.0 }));
+      v.push(mk('cross'), mk('points'), mk('grid'), grid1());
+      return v;
+    }
+    case 'floor': return [mk('frame'), mk('line', { a: [0.0, 0.0], b: [0.0, f.d], width: 0.05 }), mk('points'), mk('grid'), grid1()];
+    case 'stage': return [mk('venue'), mk('points'), mk('grid'), grid1()];
+    default: return [mk('venue'), mk('points'), mk('grid')];
+  }
+}
+function resolveMark(m, f) {
+  const a = floorArea(f);
+  const c = [(a[0] + a[1]) / 2.0, (a[2] + a[3]) / 2.0];
+  const fb = isFootball(f), unit = fb ? 8.0 : 5.0, kind = m.kind;
+  const stride = kind === 'grid' && m.step === null;
+  let step;
+  if (kind === 'grid') step = m.step === null ? f.stride_m / f.unit_m : m.step;
+  else if (kind === 'points') step = m.step === null ? unit : m.step;
+  else step = m.step === null ? 0.0 : m.step;
+  const dw = kind === 'points' || kind === 'point' ? 0.075 : kind === 'grid' ? 0.02 : kind === 'hatch' ? 0.04 : 0.09;
+  return {
+    kind, name: m.name, color: m.color !== null ? m.color : (kind === 'hatch' ? '#ffd23f' : '#ffffff'), width: m.width !== null ? m.width : dw,
+    style: m.style !== null ? m.style : 'solid', label: m.label !== null ? m.label : kind === 'points', visible: !m.hidden, locked: m.locked,
+    outside: m.outside !== null ? m.outside : (kind === 'grid' || kind === 'points'),
+    at: m.at !== null ? m.at : c, a: m.a !== null ? m.a : [0.0, 0.0], b: m.b !== null ? m.b : [0.0, 0.0],
+    w: m.w !== null ? m.w : 0.0, d: m.d !== null ? m.d : 0.0, r: m.r !== null ? m.r : 0.0, step, stride,
+    size: m.size !== null ? m.size : (fb ? 1.8 : 1.0), gap: m.gap !== null ? m.gap : (fb ? 1.0 : 0.6), text: m.text !== null ? m.text : '',
+  };
+}
+function resolveMarks(fl, f) {
+  return (fl ? fl.marks : defaultMarks(f)).map((m) => resolveMark(m, f));
+}
+function markData(m) {
+  const p2 = (p) => [N(p[0]), N(p[1])];
+  const o = { kind: m.kind, name: m.name, color: m.color, width: N(m.width), style: m.style, label: m.label, visible: m.visible, locked: m.locked, outside: m.outside };
+  switch (m.kind) {
+    case 'rect': o.at = p2(m.at); o.w = N(m.w); o.d = N(m.d); break;
+    case 'cross': case 'point': o.at = p2(m.at); break;
+    case 'points': o.step = N(m.step); break;
+    case 'grid': o.step = N(m.step); o.stride = m.stride; break;
+    case 'line': o.a = p2(m.a); o.b = p2(m.b); break;
+    case 'circle': o.at = p2(m.at); o.r = N(m.r); break;
+    case 'text': o.at = p2(m.at); o.text = m.text; o.size = N(m.size); break;
+    case 'hatch': o.a = p2(m.a); o.b = p2(m.b); o.gap = N(m.gap); break;
+    default: break;
+  }
+  return o;
+}
+function fieldTail(f) {
+  const r4 = (r) => ({ x0: N(r[0]), x1: N(r[1]), y0: N(r[2]), y1: N(r[3]) });
+  return { area: r4(floorArea(f)), room: r4(floorRoom(f)), custom: f.custom, marks: f.marks.map(markData) };
+}
+function floorModel(fl) {
+  if (!fl) return null;
+  const nn = (v) => (v === null ? null : Number(fmtNum(v)));
+  const np = (p) => (p === null ? null : [Number(fmtNum(p[0])), Number(fmtNum(p[1]))]);
+  return {
+    size: fl.size ? [Number(fmtNum(fl.size[0])), Number(fmtNum(fl.size[1]))] : null,
+    marks: fl.marks.map((m) => ({
+      kind: m.kind, name: m.name, color: m.color, width: nn(m.width), style: m.style, label: m.label, hidden: m.hidden, locked: m.locked, outside: m.outside,
+      at: np(m.at), a: np(m.a), b: np(m.b), w: nn(m.w), d: nn(m.d), r: nn(m.r), step: nn(m.step), size: nn(m.size), gap: nn(m.gap), text: m.text,
+      note: m.note.slice(), tail: m.tail,
+    })),
+  };
+}
+
 function build(a, noParts) {
   const field = mkField(a.field);
+  const fl_ = a.floor || null;
+  if (fl_ && fl_.size && !isFootball(field)) { field.w = fl_.size[0]; field.d = fl_.size[1]; }
   if (!isFootball(field) && a.stride !== null) field.stride_m = a.stride / 100.0;
+  field.marks = resolveMarks(fl_, field);
+  field.custom = fl_ !== null;
   const ev = (e) => evalE(field, e);
   const pt = (p) => evalPt(field, p);
   const sections = [];
@@ -2669,10 +2874,10 @@ function dataJson(s, r) {
   const f = s.field;
   let field;
   switch (f.kind) {
-    case 'football': field = { type: 'football', level: f.level, hash: N(f.hash), bsl: N(BSL), stride_m: N(f.stride_m) }; break;
-    case 'floor': field = { type: 'floor', w: N(f.w), d: N(f.d), stride_m: N(f.stride_m) }; break;
-    case 'gym': field = { type: 'gym', w: N(f.w), d: N(f.d), margin: N(GYM_MARGIN), stride_m: N(f.stride_m) }; break;
-    default: field = { type: 'stage', w: N(f.w), d: N(f.d), wing: N(f.wing), stride_m: N(f.stride_m) };
+    case 'football': field = { type: 'football', level: f.level, hash: N(f.hash), bsl: N(BSL), stride_m: N(f.stride_m), ...fieldTail(f) }; break;
+    case 'floor': field = { type: 'floor', w: N(f.w), d: N(f.d), stride_m: N(f.stride_m), ...fieldTail(f) }; break;
+    case 'gym': field = { type: 'gym', w: N(f.w), d: N(f.d), margin: N(GYM_MARGIN), stride_m: N(f.stride_m), ...fieldTail(f) }; break;
+    default: field = { type: 'stage', w: N(f.w), d: N(f.d), wing: N(f.wing), stride_m: N(f.stride_m), ...fieldTail(f) };
   }
   const sets = s.sets.map((set, k) => {
     const mc = minCounts(s, r, k);
@@ -2760,6 +2965,7 @@ function modelJson(a) {
     stride: a.stride === null ? null : fmtNum(a.stride),
     look: a.look || null,
     grid: a.grid ? { sp: Number(fmtNum(a.grid.sp)), ox: Number(fmtNum(a.grid.ox)), oy: Number(fmtNum(a.grid.oy)), color: a.grid.color } : null,
+    floor: floorModel(a.floor),
     sections: a.sections.map((s) => ({ id: s.id, label: s.label, n: s.n, color: s.color, instrument: s.instrument, note: s.note.slice(), tail: s.tail })),
     sets: a.sets.map((s) => ({
       name: s.name, counts: Number(fmtNum(s.counts)), hold: Number(fmtNum(s.hold)),

@@ -1,0 +1,13 @@
+show "football floor" {
+  field football
+  floor {
+    venue
+    points 8 color "#ffee88"
+    grid step style dot
+    grid 4 hidden
+    text "ホーム" at (0, 20) size 4 color "#ff0000"
+    hatch (-8, 0) -> (8, 8) gap 2
+  }
+  section a "A" 3
+  set 1 { a : line (-8, 20) -> (8, 20) }
+}

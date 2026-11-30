@@ -120,11 +120,13 @@ pub struct Tri {
 pub enum Pat {
     Plain,
     /// 体育館: 床の半幅・半奥行き、演技フロアの幅・奥行き
-    Gym { hw: f32, hd: f32, fw: f32, fd: f32, ill: bool },
+    Gym { hw: f32, hd: f32, fw: f32, fd: f32, ill: bool, ms: std::sync::Arc<MarkSet> },
     /// 舞台: 袖込みの半幅、奥行き、袖の幅、舞台の幅
-    Stage { ww: f32, d: f32, wing: f32, fw: f32, ill: bool },
+    Stage { ww: f32, d: f32, wing: f32, fw: f32, ill: bool, ms: std::sync::Arc<MarkSet> },
     /// フットボール場: 奥行き、ハッシュ位置（ユニット）、1ユニットのメートル数
-    Football { d: f32, hash: f32, u: f32, ill: bool },
+    Football { d: f32, hash: f32, u: f32, ill: bool, ms: std::sync::Arc<MarkSet> },
+    /// 平らなフロア（床の印だけ）: 幅・奥行き
+    Floor { fw: f32, fd: f32, ill: bool, ms: std::sync::Arc<MarkSet> },
 }
 
 /// 水平な床（矩形）
@@ -259,9 +261,178 @@ fn planks(u: f32, fx: f32, pw: f32, base: [f32; 3], vary: &[f32], grain: bool) -
     c
 }
 
+
+// ================= 床の印（floor ブロック）=================
+
+/// 床の印を、床の画素ごとの式で描くための入れ物（view3d.js の drawMarks3D と同じ見た目）
+pub struct MarkSet {
+    marks: Vec<crate::floor::Mark>,
+    unit: f32,
+    area: (f32, f32, f32, f32),
+    room: (f32, f32, f32, f32),
+    major: f32,
+    venue: bool,
+}
+
+impl MarkSet {
+    pub fn new(f: &crate::field::Field) -> std::sync::Arc<MarkSet> {
+        let a = crate::floor::area(f);
+        let r = crate::floor::room(f);
+        let t = |v: (f64, f64, f64, f64)| (v.0 as f32, v.1 as f32, v.2 as f32, v.3 as f32);
+        std::sync::Arc::new(MarkSet {
+            marks: f.marks.clone(),
+            unit: f.unit_m as f32,
+            area: t(a),
+            room: t(r),
+            major: if f.is_football() { 8.0 } else { 5.0 },
+            venue: f.marks.is_empty() || f.marks.iter().any(|m| m.kind == "venue" && m.visible),
+        })
+    }
+}
+
+fn hex_rgb(c: &str) -> [f32; 3] {
+    let h = c.trim_start_matches('#');
+    let h: String = if h.len() == 3 { h.chars().flat_map(|c| [c, c]).collect() } else { h.to_string() };
+    match u32::from_str_radix(&h, 16) {
+        Ok(v) if h.len() == 6 => [(v >> 16 & 255) as f32, (v >> 8 & 255) as f32, (v & 255) as f32],
+        _ => [255.0; 3],
+    }
+}
+
+/// 線に沿った位置 t（単位）での破線・点線の抜け（1 = 描く）
+fn dashed(style: &str, t: f32, w: f32) -> f32 {
+    let (on, off) = match style {
+        "dash" => (w * 7.0, w * 4.0),
+        "dot" => (w * 0.8, w * 2.6),
+        _ => return 1.0,
+    };
+    if t.rem_euclid(on + off) < on {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+fn seg_dist(px: f32, py: f32, a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let l2 = dx * dx + dy * dy;
+    let t = if l2 < 1e-12 { 0.0 } else { (((px - a.0) * dx + (py - a.1) * dy) / l2).clamp(0.0, 1.0) };
+    let (qx, qy) = (a.0 + dx * t, a.1 + dy * t);
+    ((px - qx).hypot(py - qy), t * l2.sqrt())
+}
+
+/// 床の印を、色 c の上に重ねる。(x, z) はワールド座標、fx, fz は画素の大きさ（m）
+fn apply_marks(mut c: [f32; 3], ms: &MarkSet, x: f32, z: f32, fx: f32, fz: f32) -> [f32; 3] {
+    let u = ms.unit;
+    let (px, py, gx, gy) = (x / u, -z / u, fx / u, fz / u);
+    let gm = gx.max(gy);
+    let (a, r) = (ms.area, ms.room);
+    let inside_area = px >= a.0 - 1e-4 && px <= a.1 + 1e-4 && py >= a.2 - 1e-4 && py <= a.3 + 1e-4;
+    const OUT: f32 = 0.5;
+    for m in &ms.marks {
+        if !m.visible || m.kind == "venue" {
+            continue;
+        }
+        let w = m.width as f32 / u;
+        let hw = w / 2.0;
+        let col = hex_rgb(&m.color);
+        let st = m.style.as_str();
+        let mut l = 0.0f32;
+        let mut alpha = 1.0f32;
+        let rect = |x0: f32, y0: f32, x1: f32, y1: f32| -> f32 {
+            let h1 = cov(py - y0, hw, gy).max(cov(py - y1, hw, gy)) * cov_range(px, x0 - hw, x1 + hw, gx) * dashed(st, px - x0, w);
+            let v1 = cov(px - x0, hw, gx).max(cov(px - x1, hw, gx)) * cov_range(py, y0 - hw, y1 + hw, gy) * dashed(st, py - y0, w);
+            h1.max(v1)
+        };
+        match m.kind.as_str() {
+            "frame" => l = rect(a.0, a.2, a.1, a.3),
+            "rect" => l = rect(m.at.0 as f32 - m.w as f32 / 2.0, m.at.1 as f32 - m.d as f32 / 2.0, m.at.0 as f32 + m.w as f32 / 2.0, m.at.1 as f32 + m.d as f32 / 2.0),
+            "cross" => {
+                let (cx, cy) = (m.at.0 as f32, m.at.1 as f32);
+                l = (cov(px - cx, hw, gx) * cov_range(py, a.2, a.3, gy) * dashed(st, py - a.2, w)).max(cov(py - cy, hw, gy) * cov_range(px, a.0, a.1, gx) * dashed(st, px - a.0, w));
+            }
+            "line" => {
+                let (d, t) = seg_dist(px, py, (m.a.0 as f32, m.a.1 as f32), (m.b.0 as f32, m.b.1 as f32));
+                l = cov(d, hw, gm) * dashed(st, t, w);
+            }
+            "circle" => {
+                let d = ((px - m.at.0 as f32).hypot(py - m.at.1 as f32) - m.r as f32).abs();
+                let ang = (py - m.at.1 as f32).atan2(px - m.at.0 as f32);
+                l = cov(d, hw, gm) * dashed(st, ang * m.r as f32, w);
+            }
+            "point" | "points" => {
+                let arm = 0.28 / u;
+                let (cx, cy) = if m.kind == "point" {
+                    (m.at.0 as f32, m.at.1 as f32)
+                } else {
+                    let s = m.step as f32;
+                    let (cx, cy) = ((px / s).round() * s, (py / s).round() * s);
+                    let e = if m.outside { r } else { a };
+                    if cx < (e.0 / s - 1e-4).ceil() * s - 1e-3 || cx > e.1 + 1e-3 || cy < (e.2 / s - 1e-4).ceil() * s - 1e-3 || cy > e.3 + 1e-3 {
+                        continue;
+                    }
+                    if !(cx >= a.0 - 1e-4 && cx <= a.1 + 1e-4 && cy >= a.2 - 1e-4 && cy <= a.3 + 1e-4) {
+                        alpha = OUT;
+                    }
+                    (cx, cy)
+                };
+                l = (cov(py - cy, hw, gy) * cov_range(px, cx - arm, cx + arm, gx)).max(cov(px - cx, hw, gx) * cov_range(py, cy - arm, cy + arm, gy));
+            }
+            "grid" => {
+                let s = m.step as f32;
+                if s <= 0.0 {
+                    continue;
+                }
+                let e = if m.outside { r } else { a };
+                if px < e.0 - 1e-4 || px > e.1 + 1e-4 || py < e.2 - 1e-4 || py > e.3 + 1e-4 {
+                    continue;
+                }
+                let n = ms.major / s;
+                let n_i = (n - n.round()).abs() < 0.01;
+                let grp = if n_i && (n.round() as i64) % 4 == 0 { 4 } else if n_i && (n.round() as i64) % 3 == 0 { 3 } else { 4 };
+                let line = |v: f32, fp: f32| -> f32 {
+                    // 最も近い格子線の濃さ
+                    let k = (v / s).round();
+                    let mut best = 0.0f32;
+                    let mut cand = vec![k];
+                    if m.stride {
+                        cand.push((v / ms.major).round() * ms.major / s);
+                    }
+                    for kk in cand {
+                        let pos = kk * s;
+                        let is_maj = ((pos / ms.major) - (pos / ms.major).round()).abs() < 2e-3;
+                        let tier = if is_maj { 0.2 } else if m.stride && (kk as i64) % grp == 0 { 0.12 } else { 0.07 };
+                        best = best.max(cov(v - pos, hw.max(0.01), fp) * tier);
+                    }
+                    best
+                };
+                l = line(px, gx).max(line(py, gy));
+                if !inside_area {
+                    alpha = OUT;
+                }
+            }
+            "hatch" => {
+                let (x0, x1) = (m.a.0.min(m.b.0) as f32, m.a.0.max(m.b.0) as f32);
+                let (y0, y1) = (m.a.1.min(m.b.1) as f32, m.a.1.max(m.b.1) as f32);
+                let ol = rect(x0, y0, x1, y1);
+                let gap = (m.gap as f32).max(1e-3);
+                let t = (px + py) / (gap * std::f32::consts::SQRT_2);
+                let dd = (t - t.round()).abs() * gap;
+                let diag = if px >= x0 && px <= x1 && py >= y0 && py <= y1 { cov(dd, 0.04 / u, gm) * 0.85 } else { 0.0 };
+                l = ol.max(diag);
+            }
+            _ => {}
+        }
+        if l > 0.0 {
+            c = over(c, col, l * alpha);
+        }
+    }
+    c
+}
+
 const TAPE: [f32; 3] = [251.0, 251.0, 246.0];
 
-fn gym_color(hw: f32, hd: f32, fw: f32, fd: f32, ill: bool, x: f32, z: f32, fx: f32, fz: f32) -> [f32; 3] {
+fn gym_color(hw: f32, hd: f32, fw: f32, fd: f32, ill: bool, ms: &MarkSet, x: f32, z: f32, fx: f32, fz: f32) -> [f32; 3] {
     let _ = hd;
     let inside = cov_range(x, -fw / 2.0, fw / 2.0, fx) * cov_range(z, -fd / 2.0, fd / 2.0, fz);
     let mut c;
@@ -272,40 +443,17 @@ fn gym_color(hw: f32, hd: f32, fw: f32, fd: f32, ill: bool, x: f32, z: f32, fx: 
         c = planks(x + hw, fx, 0.9, [176.0, 118.0, 64.0], &[0.0, 9.0, -6.0, 4.0, -4.0, 7.0, -8.0], true);
         c = over(c, [40.0, 20.0, 5.0], 0.18);
     }
-    if x.abs() > fw / 2.0 + 1.0 || z.abs() > fd / 2.0 + 1.0 {
-        return c;
-    }
-    if !ill {
+    if !ill && x.abs() <= fw / 2.0 + 1.0 && z.abs() <= fd / 2.0 + 1.0 {
         // 演技フロア（少し明るい: 加算合成）
         for (k, a) in [40.0f32, 25.0, 10.0].iter().enumerate() {
             c[k] = (c[k] + a * 0.12 * inside).min(255.0);
         }
     }
-    // 白テープ: 外枠・内側 20m 枠・十字
-    let hl = if ill { 0.055 } else { 0.045 };
-    let rect = |a: f32, b: f32| -> f32 {
-        let eh = cov_range(x, -a - hl, a + hl, fx) * cov(z.abs() - b, hl, fz);
-        let ev = cov(x.abs() - a, hl, fx) * cov_range(z, -b - hl, b + hl, fz);
-        eh.max(ev)
-    };
-    let mut l = rect(fw / 2.0, fd / 2.0);
-    if fw >= 22.0 && fd >= 22.0 {
-        l = l.max(rect(10.0, 10.0));
-    }
-    l = l.max(cov(x, hl, fx) * cov_range(z, -fd / 2.0, fd / 2.0, fz));
-    l = l.max(cov(z, hl, fz) * cov_range(x, -fw / 2.0, fw / 2.0, fx));
-    // 5m ごとの十字マーク（最も近い格子点だけ見る）
-    let (gx, gz) = ((x / 5.0).round() * 5.0, (z / 5.0).round() * 5.0);
-    if gx >= (-fw / 10.0).ceil() * 5.0 - 1e-3 && gx <= fw / 2.0 + 1e-3 && gz >= (-fd / 10.0).ceil() * 5.0 - 1e-3 && gz <= fd / 2.0 + 1e-3 {
-        let h = 0.0375;
-        let m1 = cov(z - gz, h, fz) * cov_range(x, gx - 0.28, gx + 0.28, fx);
-        let m2 = cov(x - gx, h, fx) * cov_range(z, gz - 0.28, gz + 0.28, fz);
-        l = l.max(m1.max(m2));
-    }
-    over(c, if ill { [255.0; 3] } else { TAPE }, l)
+    // 床の印（白テープ: 外枠・20m 枠・十字・5m ポイント・格子・線・斜線…）
+    apply_marks(c, ms, x, z, fx, fz)
 }
 
-fn stage_color(ww: f32, d: f32, wing: f32, fw: f32, ill: bool, x: f32, z: f32, fx: f32, fz: f32) -> [f32; 3] {
+fn stage_color(ww: f32, d: f32, wing: f32, fw: f32, ill: bool, ms: &MarkSet, x: f32, z: f32, fx: f32, fz: f32) -> [f32; 3] {
     let u = x + ww;
     let dark = if ill { [157.0, 150.0, 163.0] } else { [27.0, 22.0, 20.0] };
     let inside = cov_range(u, wing, wing + fw, fx);
@@ -316,15 +464,23 @@ fn stage_color(ww: f32, d: f32, wing: f32, fw: f32, ill: bool, x: f32, z: f32, f
     }
     let _ = d;
     // 舞台前端の白線と、センターの黄色い三角
-    c = over(c, if ill { [255.0; 3] } else { TAPE }, cov(z + 0.04, if ill { 0.06 } else { 0.045 }, fz));
-    let lim = 0.25 * (1.0 + z / 0.45);
-    if lim > 0.0 {
-        c = over(c, [255.0, 210.0, 63.0], cov_range(x, -lim, lim, fx) * cov_range(z, -0.45, 0.0, fz));
+    if ms.venue {
+        c = over(c, if ill { [255.0; 3] } else { TAPE }, cov(z + 0.04, if ill { 0.06 } else { 0.045 }, fz));
+        let lim = 0.25 * (1.0 + z / 0.45);
+        if lim > 0.0 {
+            c = over(c, [255.0, 210.0, 63.0], cov_range(x, -lim, lim, fx) * cov_range(z, -0.45, 0.0, fz));
+        }
     }
-    c
+    apply_marks(c, ms, x, z, fx, fz)
 }
 
-fn football_color(d: f32, hash: f32, u: f32, ill: bool, x: f32, z: f32, fx: f32, fz: f32) -> [f32; 3] {
+fn floor_color(fw: f32, fd: f32, ill: bool, ms: &MarkSet, x: f32, z: f32, fx: f32, fz: f32) -> [f32; 3] {
+    let _ = (fw, fd);
+    let c = if ill { [201.0, 180.0, 156.0] } else { [115.0, 94.0, 76.0] };
+    apply_marks(c, ms, x, z, fx, fz)
+}
+
+fn football_color(d: f32, hash: f32, u: f32, ill: bool, ms: &MarkSet, x: f32, z: f32, fx: f32, fz: f32) -> [f32; 3] {
     let ly = z + d;
     let pal = if ill {
         // イラスト: やわらかい色の芝（トラック・芝・刈り模様の2色・エンドゾーン）
@@ -346,8 +502,8 @@ fn football_color(d: f32, hash: f32, u: f32, ill: bool, x: f32, z: f32, fx: f32,
             c = pal[4];
         }
     }
-    if x.abs() > 56.0 || ly < -1.0 || ly > d + 1.0 {
-        return c;
+    if x.abs() > 56.0 || ly < -1.0 || ly > d + 1.0 || !ms.venue {
+        return apply_marks(c, ms, x, z, fx, fz);
     }
     let line = [244.0, 244.0, 238.0];
     let mut l = 0.0f32;
@@ -389,7 +545,7 @@ fn football_color(d: f32, hash: f32, u: f32, ill: bool, x: f32, z: f32, fx: f32,
             }
         }
     }
-    c
+    apply_marks(c, ms, x, z, fx, fz)
 }
 
 impl Pat {
@@ -397,9 +553,10 @@ impl Pat {
     fn color(&self, base: Rgb, x: f32, z: f32, fx: f32, fz: f32) -> Rgb {
         let c = match *self {
             Pat::Plain => return base,
-            Pat::Gym { hw, hd, fw, fd, ill } => gym_color(hw, hd, fw, fd, ill, x, z, fx, fz),
-            Pat::Stage { ww, d, wing, fw, ill } => stage_color(ww, d, wing, fw, ill, x, z, fx, fz),
-            Pat::Football { d, hash, u, ill } => football_color(d, hash, u, ill, x, z, fx, fz),
+            Pat::Gym { hw, hd, fw, fd, ill, ref ms } => gym_color(hw, hd, fw, fd, ill, ms, x, z, fx, fz),
+            Pat::Stage { ww, d, wing, fw, ill, ref ms } => stage_color(ww, d, wing, fw, ill, ms, x, z, fx, fz),
+            Pat::Football { d, hash, u, ill, ref ms } => football_color(d, hash, u, ill, ms, x, z, fx, fz),
+            Pat::Floor { fw, fd, ill, ref ms } => floor_color(fw, fd, ill, ms, x, z, fx, fz),
         };
         [c[0] / 255.0, c[1] / 255.0, c[2] / 255.0]
     }
@@ -494,7 +651,7 @@ pub fn venue(show: &Show, mode: CamMode) -> Mesh {
             let (w, d) = (*w as f32, *d as f32);
             let (hw, hd) = (w / 2.0 + 5.0, d / 2.0 + 5.0);
             // 板張りの床に白テープ（床の模様は画素ごとの式）
-            m.floor(-hw, -hd, hw, hd, 0.0, Pat::Gym { hw, hd, fw: w, fd: d, ill: ill_v() }, Mt { c: [0.5; 3], rough: 0.62, env: 0.18, unlit: false, cast: false });
+            m.floor(-hw, -hd, hw, hd, 0.0, Pat::Gym { hw, hd, fw: w, fd: d, ill: ill_v(), ms: MarkSet::new(&show.field) }, Mt { c: [0.5; 3], rough: 0.62, env: 0.18, unlit: false, cast: false });
             // 壁（奥と左右）
             let wh = 9.0;
             if !open {
@@ -517,7 +674,7 @@ pub fn venue(show: &Show, mode: CamMode) -> Mesh {
             // 客席側の床（1m 下）と舞台
             m.floor(-ww - 8.0, 0.0, ww + 8.0, 16.0, -1.0, Pat::Plain, mat(0x1e1a19));
             m.bx(&id, ww * 2.0, 1.0, d, mat(0x2e2420), 0.0, -0.5, -d / 2.0);
-            m.floor(-ww, -d, ww, 0.0, 0.012, Pat::Stage { ww, d, wing, fw: w, ill: ill_v() }, Mt { c: [0.5; 3], rough: 0.6, env: 0.18, unlit: false, cast: false });
+            m.floor(-ww, -d, ww, 0.0, 0.012, Pat::Stage { ww, d, wing, fw: w, ill: ill_v(), ms: MarkSet::new(&show.field) }, Mt { c: [0.5; 3], rough: 0.6, env: 0.18, unlit: false, cast: false });
             // 奥の幕（ひだのある深い青）
             if !open {
                 m.curtain(&Xf::at(0.0, 4.0, -d - 0.2), ww * 2.0 + 0.4, 8.0, 0x22315a, 0.62, 0.2);
@@ -542,7 +699,7 @@ pub fn venue(show: &Show, mode: CamMode) -> Mesh {
         FieldKind::Football { hash, .. } => {
             let u = show.field.unit_m as f32;
             let d = BSL as f32 * u;
-            m.floor(-60.0, -d - 6.0, 60.0, 6.0, 0.0, Pat::Football { d, hash: *hash as f32, u, ill: ill_v() }, Mt { c: [0.5; 3], rough: 0.9, env: 0.18, unlit: false, cast: false });
+            m.floor(-60.0, -d - 6.0, 60.0, 6.0, 0.0, Pat::Football { d, hash: *hash as f32, u, ill: ill_v(), ms: MarkSet::new(&show.field) }, Mt { c: [0.5; 3], rough: 0.9, env: 0.18, unlit: false, cast: false });
             // 奥のスタンド（段になった暗い面と、観客のドット）
             let sm = mat(0x2a2d38);
             for k in 0..(if open { 0 } else { 5 }) {
@@ -565,7 +722,7 @@ pub fn venue(show: &Show, mode: CamMode) -> Mesh {
         FieldKind::Floor { w, d } => {
             let (w, d) = (*w as f32, *d as f32);
             m.floor(-w / 2.0 - 3.0, -d - 3.0, w / 2.0 + 3.0, 3.0, -0.01, Pat::Plain, mat(0x3a3a3e));
-            m.floor(-w / 2.0, -d, w / 2.0, 0.0, 0.0, Pat::Plain, mat(0x735e4c));
+            m.floor(-w / 2.0, -d, w / 2.0, 0.0, 0.0, Pat::Floor { fw: w, fd: d, ill: ill_v(), ms: MarkSet::new(&show.field) }, Mt { c: [0.5; 3], rough: 0.7, env: 0.18, unlit: false, cast: false });
         }
     }
     m.casters = std::sync::Arc::new(m.tris.iter().filter(|t| t.mt.cast).map(|t| t.p).collect());

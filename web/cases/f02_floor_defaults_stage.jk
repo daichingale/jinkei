@@ -1,0 +1,5 @@
+show "stage defaults" {
+  field stage 16 x 10 wings 4
+  section a "A" 3
+  set 1 { a : line (-4, 3) -> (4, 3) }
+}

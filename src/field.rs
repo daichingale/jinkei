@@ -28,6 +28,10 @@ pub struct Field {
     pub unit_m: f64,
     /// 1歩の長さ（m）。既定 0.625m = 5m を 8 歩（吹奏楽コンクールの 5m ポイントと同じ）。football は 1 歩 = unit_m
     pub stride_m: f64,
+    /// 床の印（線・四角・円・文字・斜線など）。build で、floor ブロックか会場の標準から作られる
+    pub marks: Vec<crate::floor::Mark>,
+    /// floor ブロックが書かれているか
+    pub custom: bool,
 }
 
 /// 既定の 1 歩（cm）
@@ -42,16 +46,16 @@ impl Field {
             "nfl" => 70.0 * 12.0 + 9.0,
             _ => 53.0 * 12.0 + 4.0,
         };
-        Field { kind: FieldKind::Football { level: level.into(), hash: inches / 22.5 }, unit_m: STEP_M, stride_m: STEP_M }
+        Field { kind: FieldKind::Football { level: level.into(), hash: inches / 22.5 }, unit_m: STEP_M, stride_m: STEP_M, marks: vec![], custom: false }
     }
     pub fn floor(w: f64, d: f64) -> Field {
-        Field { kind: FieldKind::Floor { w, d }, unit_m: 1.0, stride_m: DEFAULT_STRIDE_CM / 100.0 }
+        Field { kind: FieldKind::Floor { w, d }, unit_m: 1.0, stride_m: DEFAULT_STRIDE_CM / 100.0, marks: vec![], custom: false }
     }
     pub fn gym(w: f64, d: f64) -> Field {
-        Field { kind: FieldKind::Gym { w, d }, unit_m: 1.0, stride_m: DEFAULT_STRIDE_CM / 100.0 }
+        Field { kind: FieldKind::Gym { w, d }, unit_m: 1.0, stride_m: DEFAULT_STRIDE_CM / 100.0, marks: vec![], custom: false }
     }
     pub fn stage(w: f64, d: f64, wing: f64) -> Field {
-        Field { kind: FieldKind::Stage { w, d, wing }, unit_m: 1.0, stride_m: DEFAULT_STRIDE_CM / 100.0 }
+        Field { kind: FieldKind::Stage { w, d, wing }, unit_m: 1.0, stride_m: DEFAULT_STRIDE_CM / 100.0, marks: vec![], custom: false }
     }
     pub fn is_football(&self) -> bool {
         matches!(self.kind, FieldKind::Football { .. })

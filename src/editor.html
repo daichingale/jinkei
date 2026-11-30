@@ -688,8 +688,8 @@ window.addEventListener('jk-grid', () => { $('gridmode').value = jkField.cfg.mod
 $('gridmode').onchange = () => { jkField.setGrid({mode: $('gridmode').value}); };
 $('gridpts').onchange = () => { jkField.setGrid({pts: $('gridpts').checked}); };
 function ensureField() {
-  const key = JSON.stringify(R.data.field);
-  if (key === fieldKey) return;
+  const key = JSON.stringify(R.data.field, (k, v) => (k === 'marks' || k === 'custom' ? undefined : v));   // 床の印が変わっただけなら、拡大・位置を保ったまま描き直す
+  if (key === fieldKey) { if (FLD && FLD.setField && FLD.F !== R.data.field) FLD.setField(R.data.field); return; }
   fieldKey = key;
   svg.innerHTML = '';
   FLD = jkField(svg, R.data.field);
@@ -2830,6 +2830,9 @@ __PW_UI__
 </script>
 <script>/* drill tools ui（描画・選択・編集ツール。src/drilltools_ui.js。ショートカットの前に読む） */
 __DT_UI__
+</script>
+<script>/* floor / line editor（フロア／ラインエディター。src/floor_ed.js。ショートカットの前に読む） */
+__FLOOR_ED__
 </script>
 <script>/* pc power core（PC の便利機能の計算。src/pc_power_core.js） */
 __PC_POWER_CORE__

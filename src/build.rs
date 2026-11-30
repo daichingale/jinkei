@@ -874,15 +874,19 @@ pub fn build_set(bx: &BuildCx, a: &ShowAst, sa: &SetAst, k: usize, last: Option<
 }
 
 pub fn build_setup(a: &ShowAst) -> Result<BuildCx> {
+    // floor { size W x D } は field の大きさより優先（football は大きさを持たない）
+    let fsize = a.floor.as_ref().and_then(|f| f.size);
     let mut field = match &a.field {
         FieldAst::Football(k) => Field::football(k),
-        FieldAst::Floor { w, d } => Field::floor(*w, *d),
-        FieldAst::Gym { w, d } => Field::gym(*w, *d),
-        FieldAst::Stage { w, d, wing } => Field::stage(*w, *d, *wing),
+        FieldAst::Floor { w, d } => { let (w, d) = fsize.unwrap_or((*w, *d)); Field::floor(w, d) }
+        FieldAst::Gym { w, d } => { let (w, d) = fsize.unwrap_or((*w, *d)); Field::gym(w, d) }
+        FieldAst::Stage { w, d, wing } => { let (w, d) = fsize.unwrap_or((*w, *d)); Field::stage(w, d, *wing) }
     };
     if let (false, Some(c)) = (field.is_football(), a.stride) {
         field.stride_m = c / 100.0;
     }
+    field.marks = crate::floor::resolve_all(&a.floor, &field);
+    field.custom = a.floor.is_some();
     let mut sections = vec![];
     let mut performers = vec![];
     let mut secs = HashMap::new();
