@@ -1103,6 +1103,17 @@ if (mi == ${MID('skin')} || mi == ${MID('lip')} || mi == ${MID('blush')}${isFace
   window.onDraw = () => render3d();
   // 回転カメラは止まっていても動かす
   (function idle() { if (on && camMode === 'orbit' && !playing) render3d(); requestAnimationFrame(idle); })();
+  // 枠の中に埋め込んで使うとき（スマホのストーリー再生）: #embed=1 で、画面いっぱいに 3D だけを出し、親から {jk:'seek', t} で時刻をもらう
+  if (new URLSearchParams(location.hash.slice(1)).get('embed') === '1') {
+    document.documentElement.classList.add('jk-embed');
+    const es = document.createElement('style');
+    es.textContent = '.jk-embed header,.jk-embed aside,.jk-embed .bar{display:none!important}.jk-embed body{overflow:hidden}.jk-embed main{display:block!important;height:100vh!important;min-height:0!important}.jk-embed #stage{height:100vh!important;min-height:0!important;max-height:none!important}';
+    document.head.appendChild(es);
+    addEventListener('message', ev => {
+      const m = ev.data; if (!m || m.jk !== 'seek' || !isFinite(m.t)) return;
+      const sl = document.getElementById('slider'); sl.value = m.t; sl.dispatchEvent(new Event('input'));
+    });
+  }
   if (new URLSearchParams(location.hash.slice(1)).get('view') === '3d') btn.click();
   const cq = new URLSearchParams(location.hash.slice(1)).get('cam');
   if (cq) { setCam(cq); render3d(); }

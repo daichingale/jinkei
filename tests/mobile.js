@@ -16,7 +16,7 @@ const ok = (c, m) => { assert(c, m); n++; };
 // 1) 単体 HTML のビルド: プレースホルダが残らず、スマホ用の部品が入っている
 const {build} = require('../tools/build_browser_app.js');
 const one = build();
-const PH = /__(MOBILE_CSS|MOBILE|BOOT|HEAD_LINKS|UX_CSS|UI_ICONS|EXAMPLES|UX_CORE|FIELD2D|PRINTER|MOTION|SC_CORE|UX|SC)__/;
+const PH = /__(MOBILE_CSS|MOBILE_TREND_CSS|MOBILE_TREND_CORE|MOBILE_TREND|MOBILE|BOOT|HEAD_LINKS|UX_CSS|UI_ICONS|EXAMPLES|UX_CORE|FIELD2D|PRINTER|MOTION|SC_CORE|UX|SC)__/;
 ok(!PH.test(one), '置換されていないプレースホルダがある: ' + (one.match(PH) || [''])[0]);
 ok(/viewport-fit=cover/.test(one), 'viewport-fit=cover');
 ok(/id="jkboot"/.test(one) && /window\.jkBoot/.test(one), '読み込み画面');
@@ -26,20 +26,28 @@ ok(mb > 2 && mb < 6, `単体 HTML の大きさ ${mb.toFixed(1)} MiB（約 3.6 Mi
 ok(!/src="assets\//.test(one), '単体 HTML は外部ファイルを読まない');
 
 // 2) スマホ用 CSS は .mp の下だけ（デスクトップ・タブレットの見た目を変えない）
-const css = rd('src/mobile.css').replace(/\/\*[\s\S]*?\*\//g, '');
-const bad = [];
-(function scan(text) {
-  let i = 0;
-  while (i < text.length) {
-    const o = text.indexOf('{', i); if (o < 0) break;
-    const head = text.slice(i, o).trim();
-    let d = 1, j = o + 1; while (j < text.length && d) { if (text[j] === '{') d++; else if (text[j] === '}') d--; j++; }
-    const body = text.slice(o + 1, j - 1);
-    if (/^@media|^@supports/.test(head)) scan(body);
-    else if (!/^@/.test(head)) for (const sel of head.split(',').map(x => x.trim()).filter(Boolean)) if (!/^(html\.mp|\.mp|#mb|#zpct|#jkboot)/.test(sel)) bad.push(sel);
-    i = j;
-  }
-})(css);
+const stripC = t => t.replace(/\/\*[\s\S]*?\*\//g, '');
+const css = stripC(rd('src/mobile.css'));
+function outsideRules(text, allow) {   // .mp の外（許す接頭辞に当たらない）の規則を集める
+  const bad = [];
+  (function scan(t) {
+    let i = 0;
+    while (i < t.length) {
+      const o = t.indexOf('{', i); if (o < 0) break;
+      const head = t.slice(i, o).trim();
+      let d = 1, j = o + 1; while (j < t.length && d) { if (t[j] === '{') d++; else if (t[j] === '}') d--; j++; }
+      const body = t.slice(o + 1, j - 1);
+      if (/^@media|^@supports/.test(head)) scan(body);
+      else if (!/^@/.test(head)) for (const sel of head.split(',').map(x => x.trim()).filter(Boolean)) if (!allow.test(sel)) bad.push(sel);
+      i = j;
+    }
+  })(text);
+  return bad;
+}
+const bad = outsideRules(css, /^(html\.mp|\.mp|#mb|#zpct|#jkboot)/);
+// 流行りのアプリっぽい操作の CSS（mobile_trend.css）: 自分の部品（#mt… / .mt… / .flyrx / .popmark）か html.mp の下だけ
+const badTrend = outsideRules(stripC(rd('src/mobile_trend.css')), /^(html\.mp|\.mp|#mt|\.mt|\.flyrx|\.popmark)/);
+ok(badTrend.length === 0, 'mobile_trend.css に自分の部品の外の規則がある: ' + badTrend.slice(0, 4).join(' | '));
 ok(bad.length === 0, 'mobile.css に .mp の外の規則がある: ' + bad.slice(0, 4).join(' | '));
 ok(/\.mp[^{]*input[^{]*\{[^}]*font-size:\s*16px/.test(css) || /font-size:\s*16px\s*!important/.test(css), '入力欄は 16px 以上（iOS のズーム防止）');
 ok(/safe-area-inset-bottom/.test(css) && /safe-area-inset-top/.test(css), 'セーフエリア');

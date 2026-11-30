@@ -49,7 +49,7 @@
   setbar.innerHTML = '<button type="button" id="mbprev" aria-label="前のセット">‹</button><div class="mbst" id="mbst"></div><button type="button" id="mbnext" aria-label="次のセット">›</button><button type="button" class="ghost mbhide" id="mbhide">閉じる</button>';
   right.insertBefore(setbar, right.firstChild); right.insertBefore(grab, right.firstChild);
   let state = 'peek', curH = 0;
-  const probe = el('div'); probe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none';
+  const probe = el('div'); probe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:var(--mb-sabx,env(safe-area-inset-bottom,0px));visibility:hidden;pointer-events:none';
   body.appendChild(probe);
   const M0 = () => {
     const H = mainEl.clientHeight, sab = probe.offsetHeight || 0;

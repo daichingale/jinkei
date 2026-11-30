@@ -232,10 +232,10 @@ def run(p, dev):
     shot('05b_zoom')
     # long-press context menu
     d0 = center(f'dotEls[{I2}]'); hold(*d0); pg.wait_for_timeout(300)
-    ctx_open = pg.evaluate("getComputedStyle(document.getElementById('ctx')).display") == 'block'
+    ctx_open = pg.evaluate("getComputedStyle(document.getElementById('ctx')).display") == 'block' or pg.evaluate("!!document.getElementById('mtpop') && !document.getElementById('mtpop').hidden")   # 長押し = 従来のメニュー、またはクイック操作のポップ（mobile_trend.js）
     shot('06_longpress'); check(pg, dev + ' ctxmenu', errs)
     assert ctx_open, '長押しメニューが出ない'
-    pg.keyboard.press('Escape'); pg.evaluate("hideCtx&&hideCtx()") if pg.evaluate("typeof hideCtx==='function'") else None
+    pg.evaluate("window.jkTrend&&jkTrend.closePop()"); pg.keyboard.press('Escape'); pg.evaluate("hideCtx&&hideCtx()") if pg.evaluate("typeof hideCtx==='function'") else None
     pg.wait_for_timeout(200)
     # 4 bottom sheet tabs
     tabs = pg.query_selector_all('#mbtabs button, .tabs button, [role=tab]')
@@ -261,7 +261,8 @@ def run(p, dev):
     if pg.evaluate("document.querySelectorAll('.tlb').length") > 0:
         b0 = center("document.querySelectorAll('.tlb')[0]"); hold(*b0, ms=800); pg.wait_for_timeout(400)
         shot('08_setmenu'); check(pg, dev + ' setmenu', errs)
-        opened = pg.evaluate("getComputedStyle(document.getElementById('ctx')).display") == 'block'
+        opened = pg.evaluate("getComputedStyle(document.getElementById('ctx')).display") == 'block' or pg.evaluate("!!document.getElementById('mtpop') && !document.getElementById('mtpop').hidden")
+        pg.evaluate("window.jkTrend&&jkTrend.closePop()")
         if not opened: fails.append(dev + ': セットの長押しメニューが出ない')
         pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
         pg.evaluate("JKUX.closeAll&&JKUX.closeAll()")
