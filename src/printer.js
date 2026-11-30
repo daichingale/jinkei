@@ -45,6 +45,32 @@ function fieldSrc(f) {
   if (f.type === 'football') return `field football ${f.level || 'hs'}`;
   return `field floor ${f.w} x ${f.d}`;
 }
+function markSrc(m) {
+  const P = p => `(${+p[0]}, ${+p[1]})`;
+  let s;
+  switch (m.kind) {
+    case 'rect': s = +m.w === +m.d ? `square ${+m.w}` : `rect ${+m.w} x ${+m.d}`; break;
+    case 'points': s = 'points' + (m.step != null ? ' ' + +m.step : ''); break;
+    case 'grid': s = 'grid ' + (m.step != null ? +m.step : 'step'); break;
+    case 'line': case 'hatch': s = `${m.kind} ${P(m.a)} -> ${P(m.b)}`; break;
+    case 'circle': s = `circle ${+m.r}`; break;
+    case 'point': s = `point ${P(m.at || [0, 0])}`; break;
+    case 'text': s = `text ${qs(m.text || '')}`; break;
+    default: s = m.kind;
+  }
+  if (m.at && m.kind !== 'point') s += ` at ${P(m.at)}`;
+  if (m.name) s += ` name ${qs(m.name)}`;
+  if (m.color) s += ` color ${qs(m.color)}`;
+  if (m.width != null) s += ` width ${+m.width}`;
+  if (m.style) s += ` style ${m.style}`;
+  if (m.label != null) s += ` label ${m.label ? 'on' : 'off'}`;
+  if (m.outside != null) s += ` outside ${m.outside ? 'on' : 'off'}`;
+  if (m.size != null && m.kind === 'text') s += ` size ${+m.size}`;
+  if (m.gap != null && m.kind === 'hatch') s += ` gap ${+m.gap}`;
+  if (m.hidden) s += ' hidden';
+  if (m.locked) s += ' lock';
+  return s;
+}
 function printModel(m) {
   const L = [];
   const notes = (arr, ind) => (arr || []).forEach(n => L.push(ind + '#' + (n ? ' ' + n : '')));
@@ -59,6 +85,12 @@ function printModel(m) {
   if (m.stride != null && m.stride !== '') L.push(`  stride ${m.stride}`);
   if (m.look) L.push(`  look ${m.look}`);
   if (m.grid && +m.grid.sp) L.push(`  grid ${m.grid.sp}` + (+m.grid.ox || +m.grid.oy ? ` origin ${+m.grid.ox || 0} ${+m.grid.oy || 0}` : '') + (m.grid.color ? ` color ${qs(m.grid.color)}` : ''));
+  if (m.floor) {
+    L.push('  floor {');
+    if (m.floor.size) L.push(`    size ${+m.floor.size[0]} x ${+m.floor.size[1]}`);
+    for (const k of m.floor.marks) { notes(k.note, '    '); L.push('    ' + markSrc(k) + tail(k.tail)); }
+    L.push('  }');
+  }
   L.push('');
   const idw = Math.max(...m.sections.map(s => s.id.length), 2);
   for (const s of m.sections) {
@@ -92,4 +124,4 @@ function printModel(m) {
 }
 
 
-if (typeof module !== 'undefined') module.exports = {printModel};
+if (typeof module !== 'undefined') module.exports = {printModel, markSrc};

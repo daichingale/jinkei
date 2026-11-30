@@ -184,7 +184,7 @@ pub fn model_json(a: &ShowAst) -> String {
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"name\":{},\"header\":{},\"settings_notes\":{},\"foot\":{},\"field\":{},\"field_given\":{},\"tempo\":{},\"clearance\":{},\"maxstep\":{},\"stride\":{},\"look\":{},\"grid\":{},\"sections\":[{}],\"sets\":[{}],\"parts\":[{}]}}",
+        "{{\"name\":{},\"header\":{},\"settings_notes\":{},\"foot\":{},\"field\":{},\"field_given\":{},\"tempo\":{},\"clearance\":{},\"maxstep\":{},\"stride\":{},\"look\":{},\"grid\":{},\"floor\":{},\"sections\":[{}],\"sets\":[{}],\"parts\":[{}]}}",
         js(&a.name),
         strs(&a.header),
         strs(&a.settings_notes),
@@ -200,6 +200,7 @@ pub fn model_json(a: &ShowAst) -> String {
             .as_ref()
             .map(|g| format!("{{\"sp\":{},\"ox\":{},\"oy\":{},\"color\":{}}}", fmt_num(g.sp), fmt_num(g.ox), fmt_num(g.oy), opt(&g.color)))
             .unwrap_or_else(|| "null".into()),
+        crate::floor::floor_json(&a.floor),
         sections,
         sets,
         parts

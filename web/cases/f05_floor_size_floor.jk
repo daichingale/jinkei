@@ -1,0 +1,6 @@
+show "floor size" {
+  field floor 12 x 8
+  floor { size 20 x 14  frame  line (-10, 7) -> (10, 7) }
+  section a "A" 2
+  set 1 { a : line (-4, 3) -> (4, 3) }
+}

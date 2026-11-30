@@ -712,6 +712,8 @@ def('paste-options', '位置の貼り付けオプション…（反転・複数�
 if (window.jkPwActions) window.jkPwActions(def, (id, name) => { GROUPS.push([id, name]); GNAME[id] = name; });
 // DRILLTOOLS-HOOK: src/drilltools_ui.js が、描画・選択・編集ツールの操作をこの表に足す
 if (window.jkDtActions) window.jkDtActions(def, IC);
+// FLOOR-HOOK: src/floor_ed.js が、フロア／ラインの編集をこの表に足す
+if (window.jkFlActions) window.jkFlActions(def, IC);
 // PC-POWER-HOOK: src/pc_power.js が、整列・選択・見せ方・履歴・データ・別窓などの操作をこの表に足す
 if (window.jkPcActions) window.jkPcActions(def, (id, name) => { GROUPS.push([id, name]); GNAME[id] = name; });
 

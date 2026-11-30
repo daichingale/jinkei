@@ -967,6 +967,41 @@ pub fn grid_base(show: &Show, w: usize, h: usize) -> (Canvas, GridMap) {
     let (cx, cy) = m.px(sp.center.0, sp.center.1);
     c.rect(cx - 1.0, 0.0, cx + 1.0, h as f32, GRID_AXIS, 0.95);
     c.rect(0.0, cy - 1.0, w as f32, cy + 1.0, GRID_AXIS, 0.95);
+    // 床の印（20m の枠・線・円・斜線エリアの枠など）。色は印の色、少し透かして
+    for mk in show.field.marks.iter().filter(|mk| mk.visible) {
+        let col: Col = {
+            let h = mk.color.trim_start_matches('#');
+            match (h.len(), u32::from_str_radix(h, 16)) {
+                (6, Ok(v)) => [(v >> 16 & 255) as u8, (v >> 8 & 255) as u8, (v & 255) as u8],
+                _ => GRID_AXIS,
+            }
+        };
+        let wd = (mk.width / show.field.unit_m * scale as f64).clamp(1.2, 3.5) as f32;
+        let p = |x: f64, y: f64| m.px(x, y);
+        let seg = |c: &mut Canvas, a: (f64, f64), b: (f64, f64)| {
+            let (pa, pb) = (p(a.0, a.1), p(b.0, b.1));
+            c.line(pa.0, pa.1, pb.0, pb.1, wd, col, 0.75);
+        };
+        match mk.kind.as_str() {
+            "rect" | "hatch" => {
+                let (x0, x1, y0, y1) = if mk.kind == "rect" {
+                    (mk.at.0 - mk.w / 2.0, mk.at.0 + mk.w / 2.0, mk.at.1 - mk.d / 2.0, mk.at.1 + mk.d / 2.0)
+                } else {
+                    (mk.a.0.min(mk.b.0), mk.a.0.max(mk.b.0), mk.a.1.min(mk.b.1), mk.a.1.max(mk.b.1))
+                };
+                seg(&mut c, (x0, y0), (x1, y0));
+                seg(&mut c, (x1, y0), (x1, y1));
+                seg(&mut c, (x1, y1), (x0, y1));
+                seg(&mut c, (x0, y1), (x0, y0));
+            }
+            "line" => seg(&mut c, mk.a, mk.b),
+            "circle" => {
+                let (cx, cy) = p(mk.at.0, mk.at.1);
+                c.ring(cx, cy, mk.r as f32 * scale, wd, col);
+            }
+            _ => {}
+        }
+    }
     // 軸の目盛り（メートルの会場: 5m ごとの数字）
     if !matches!(show.field.kind, FieldKind::Football { .. }) {
         let mut v = sp.major;

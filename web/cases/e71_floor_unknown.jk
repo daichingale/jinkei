@@ -1,0 +1,8 @@
+show "e" {
+  field gym
+  floor {
+    banana 3
+  }
+  section a "A" 1
+  set 1 { a : line (0,0) -> (1,0) }
+}

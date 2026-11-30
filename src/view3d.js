@@ -100,6 +100,67 @@
     scene.add(g); return g;
   }
 
+  // 床の印（floor ブロック or 会場の標準）を、床のテクスチャに描く。g は「会場の単位 → テクスチャ」の変換済み（y は奥が上）
+  function drawMarks3D(g, F, o) {
+    const FL = window.jkField && jkField.floor, MK = F.marks;
+    if (!FL || !MK) return;
+    const um = FL.um(F), AR = F.area, RM = F.room || F.area, major = FL.major(F), OUT = FL.OUT;
+    const dash = (st, w) => g.setLineDash(st === 'dash' ? [w * 7, w * 4] : st === 'dot' ? [w * 0.8, w * 2.6] : []);
+    const seg = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
+    for (const m of MK) {
+      if (!m.visible || m.kind === 'venue') continue;
+      g.save();
+      const w = m.width / um;
+      g.strokeStyle = m.color; g.fillStyle = m.color; g.lineWidth = w; g.lineJoin = 'miter'; g.globalAlpha = 1;
+      dash(m.style, w);
+      switch (m.kind) {
+        case 'frame': g.strokeRect(AR.x0, AR.y0, AR.x1 - AR.x0, AR.y1 - AR.y0); break;
+        case 'rect': { const r = FL.rectOf(m, F); g.strokeRect(r[0], r[1], r[2] - r[0], r[3] - r[1]); break; }
+        case 'cross': seg(m.at[0], AR.y0, m.at[0], AR.y1); seg(AR.x0, m.at[1], AR.x1, m.at[1]); break;
+        case 'line': seg(m.a[0], m.a[1], m.b[0], m.b[1]); break;
+        case 'circle': g.beginPath(); g.arc(m.at[0], m.at[1], m.r, 0, Math.PI * 2); g.stroke(); break;
+        case 'point': { const a = 0.3 / um; seg(m.at[0] - a, m.at[1], m.at[0] + a, m.at[1]); seg(m.at[0], m.at[1] - a, m.at[0], m.at[1] + a); break; }
+        case 'points': {
+          const S = m.step, ext = m.outside ? RM : AR, a = 0.28 / um;
+          for (let i = Math.ceil(ext.x0 / S - 1e-9); i <= Math.floor(ext.x1 / S + 1e-9); i++) for (let j = Math.ceil(ext.y0 / S - 1e-9); j <= Math.floor(ext.y1 / S + 1e-9); j++) {
+            const x = i * S, y = j * S;
+            g.globalAlpha = x >= AR.x0 - 1e-9 && x <= AR.x1 + 1e-9 && y >= AR.y0 - 1e-9 && y <= AR.y1 + 1e-9 ? 1 : OUT;
+            seg(x - a, y, x + a, y); seg(x, y - a, x, y + a);
+          }
+          break;
+        }
+        case 'grid': {
+          const ext = m.outside ? RM : AR, A = {minor: 0.07, group: 0.12, major: 0.2};
+          g.lineWidth = Math.max(0.02, w);
+          for (const vert of [true, false]) {
+            const lo = vert ? ext.x0 : ext.y0, hi = vert ? ext.x1 : ext.y1, alo = vert ? AR.x0 : AR.y0, ahi = vert ? AR.x1 : AR.y1, olo = vert ? ext.y0 : ext.x0, ohi = vert ? ext.y1 : ext.x1, ilo = vert ? AR.y0 : AR.x0, ihi = vert ? AR.y1 : AR.x1;
+            for (const q of FL.gridValues(m, F, lo, hi)) {
+              const one = (u0, u1, k) => { if (u1 <= u0 + 1e-9) return; g.globalAlpha = A[q.tier] * (k ? OUT : 1); if (vert) seg(q.v, u0, q.v, u1); else seg(u0, q.v, u1, q.v); };
+              if (q.v >= alo - 1e-9 && q.v <= ahi + 1e-9) { one(ilo, ihi, 0); one(olo, ilo, 1); one(ihi, ohi, 1); } else one(olo, ohi, 1);
+            }
+          }
+          break;
+        }
+        case 'hatch': {
+          const r = FL.rectOf(m, F);
+          g.globalAlpha = 0.85; g.lineWidth = Math.max(0.05, w);
+          for (const q of FL.hatchSegs(r[0], r[1], r[2], r[3], m.gap)) seg(q[0], q[1], q[2], q[3]);
+          g.globalAlpha = 1; g.lineWidth = 0.09 / um; g.strokeRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+          break;
+        }
+        case 'text': {
+          g.translate(m.at[0], m.at[1]); g.scale(1, -1);
+          g.font = `bold ${m.size / um}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.lineWidth = 0.08 / um; g.strokeStyle = 'rgba(0,0,0,.45)'; g.setLineDash([]); g.strokeText(m.text, 0, 0); g.fillText(m.text, 0, 0);
+          break;
+        }
+        default: break;
+      }
+      g.restore();
+    }
+  }
+
+  const venueOn = () => (F.marks && F.marks.length ? F.marks.some(m => m.kind === 'venue' && m.visible) : true);
   function buildVenue() {
     const B = bounds();
     if (F.type === 'gym') {
@@ -114,14 +175,8 @@
           // 演技フロア（少し明るい）
           g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(40,25,10,0.12)'; g.fillRect(-F.w / 2, -F.d / 2, F.w, F.d); g.restore();
         }
-        g.strokeStyle = ILL ? '#ffffff' : '#fbfbf6'; g.lineWidth = ILL ? 0.11 : 0.09; g.lineJoin = 'miter';
-        g.strokeRect(-F.w / 2, -F.d / 2, F.w, F.d);
-        if (F.w >= 22 && F.d >= 22) g.strokeRect(-10, -10, 20, 20);
-        g.beginPath(); g.moveTo(0, -F.d / 2); g.lineTo(0, F.d / 2); g.moveTo(-F.w / 2, 0); g.lineTo(F.w / 2, 0); g.stroke();
-        g.lineWidth = 0.075;
-        for (let x = Math.ceil(-F.w / 10) * 5; x <= F.w / 2; x += 5) for (let z = Math.ceil(-F.d / 10) * 5; z <= F.d / 2; z += 5) {
-          g.beginPath(); g.moveTo(x - 0.28, z); g.lineTo(x + 0.28, z); g.moveTo(x, z - 0.28); g.lineTo(x, z + 0.28); g.stroke();
-        }
+        g.scale(1, -1);                       // 以降は会場の座標（y は奥が上）
+        drawMarks3D(g, F);
       });
       floorPlane(-hw, -hd, hw, hd, 0, tex, 0, 0.62);
       const wh = 9;
@@ -144,8 +199,11 @@
           g.fillStyle = '#1b1614'; g.fillRect(0, 0, ww * 2, F.d);
           planks(g, F.wing, 0, F.w, F.d, 0.6, [92, 62, 40], [0, 6, -5, 3], true);
         }
+        if (venueOn()) {
         g.strokeStyle = '#fbfbf6'; g.lineWidth = ILL ? 0.12 : 0.09; g.beginPath(); g.moveTo(0, F.d - 0.04); g.lineTo(ww * 2, F.d - 0.04); g.stroke();
         g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(ww - 0.25, F.d); g.lineTo(ww + 0.25, F.d); g.lineTo(ww, F.d - 0.45); g.fill();
+        }
+        g.translate(ww, F.d); g.scale(1, -1); drawMarks3D(g, F);
       });
       floorPlane(-ww, -F.d, ww, 0, 0.012, tex, 0, 0.6);
       // 奥の幕（ひだのある深い青）と、ホリゾント下の暗い床
@@ -171,13 +229,17 @@
         // 芝の刈り模様（5ヤードごとに明暗）
         for (let k = -11; k < 11; k++) { g.fillStyle = ILL ? (k % 2 ? '#8fc07a' : '#9ccb86') : (k % 2 ? '#25652d' : '#2a7133'); g.fillRect(k * 4.572, 0, 4.572, d); }
         g.fillStyle = ILL ? '#82b36f' : '#1c5224'; g.fillRect(-54.86, 0, 9.14, d); g.fillRect(45.72, 0, 9.14, d);
+        const vOn = venueOn();
         g.strokeStyle = '#f4f4ee';
-        for (let k = -10; k <= 10; k++) { g.lineWidth = k === 0 ? 0.2 : 0.14; g.beginPath(); g.moveTo(k * 4.572, 0); g.lineTo(k * 4.572, d); g.stroke(); }
-        g.lineWidth = 0.1;
-        for (let x = -45.72; x <= 45.73; x += ydm) for (const z of [d - F.hash * U, F.hash * U]) { g.beginPath(); g.moveTo(x, z - 0.3); g.lineTo(x, z + 0.3); g.stroke(); }
-        g.lineWidth = 0.22; g.strokeRect(-54.86, 0, 109.73, d);
-        g.fillStyle = 'rgba(255,255,255,.8)'; g.font = 'bold 1.8px sans-serif'; g.textAlign = 'center';
-        for (let k = -8; k <= 8; k += 2) { const yl = 50 - Math.abs(k) * 5; g.fillText(String(yl), k * 4.572, d - 8); }
+        if (vOn) for (let k = -10; k <= 10; k++) { g.lineWidth = k === 0 ? 0.2 : 0.14; g.beginPath(); g.moveTo(k * 4.572, 0); g.lineTo(k * 4.572, d); g.stroke(); }
+        if (vOn) {
+          g.lineWidth = 0.1;
+          for (let x = -45.72; x <= 45.73; x += ydm) for (const z of [d - F.hash * U, F.hash * U]) { g.beginPath(); g.moveTo(x, z - 0.3); g.lineTo(x, z + 0.3); g.stroke(); }
+          g.lineWidth = 0.22; g.strokeRect(-54.86, 0, 109.73, d);
+          g.fillStyle = 'rgba(255,255,255,.8)'; g.font = 'bold 1.8px sans-serif'; g.textAlign = 'center';
+          for (let k = -8; k <= 8; k += 2) { const yl = 50 - Math.abs(k) * 5; g.fillText(String(yl), k * 4.572, d - 8); }
+        }
+        g.save(); g.translate(0, d); g.scale(U, -U); drawMarks3D(g, F); g.restore();
       });
       floorPlane(-60, -d - 6, 60, 6, 0, tex, 0, 0.9);
       // 奥のスタンド（段になった暗い面と、観客のドット）
@@ -193,7 +255,8 @@
       scene.add(dots); backdrop.push(dots);
     } else {
       floorPlane(-F.w / 2 - 3, -F.d - 3, F.w / 2 + 3, 3, -0.01, null, 0x3a3a3e);
-      floorPlane(-F.w / 2, -F.d, F.w / 2, 0, 0, null, 0x735e4c);
+      const ftex = floorTexture(F.w, F.d, g => { g.fillStyle = ILL ? '#c9b49c' : '#735e4c'; g.fillRect(0, 0, F.w, F.d); g.translate(F.w / 2, F.d); g.scale(1, -1); drawMarks3D(g, F); });
+      floorPlane(-F.w / 2, -F.d, F.w / 2, 0, 0, ftex, 0, 0.7);
     }
   }
   const walls = [], backdrop = [];

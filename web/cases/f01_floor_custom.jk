@@ -1,0 +1,16 @@
+show "t" {
+  field gym
+  floor {
+    size 30 x 30
+    frame
+    square 20 at (0, 0) color "#ff0000" width 0.05 style dash label on   # 20m
+    cross
+    points 5
+    grid step
+    line (-15, 0) -> (15, 0)
+    text "審査員席" at (0, -17) size 1.2
+    斜線 (-15, -15) -> (-10, -10)
+  }
+  section a "A" 2
+  set 1 { a : line (0,0) -> (4,0) }
+}

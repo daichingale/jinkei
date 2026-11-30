@@ -12,8 +12,9 @@ for (const f of files) {
   fs.writeFileSync(tmp, out);
   const a = JSON.parse(execFileSync(bin, ['json', f], {maxBuffer: 1 << 28}).toString());
   const b = JSON.parse(execFileSync(bin, ['json', tmp], {maxBuffer: 1 << 28}).toString());
-  const same = JSON.stringify(a.sets) === JSON.stringify(b.sets) && JSON.stringify(a.warnings) === JSON.stringify(b.warnings) && JSON.stringify(a.parts) === JSON.stringify(b.parts) && a.name === b.name;
-  const comments = s => (s.match(/#.*$/gm) || []).map(c => c.replace(/^#\s?/, '').trim()).filter(Boolean).sort();
+  const sameFloor = JSON.stringify(a.field) === JSON.stringify(b.field);
+  const same = sameFloor && JSON.stringify(a.sets) === JSON.stringify(b.sets) && JSON.stringify(a.warnings) === JSON.stringify(b.warnings) && JSON.stringify(a.parts) === JSON.stringify(b.parts) && a.name === b.name;
+  const comments = s => (s.replace(/"[^"\n]*"/g, '""').match(/#.*$/gm) || []).map(c => c.replace(/^#\s?/, '').trim()).filter(Boolean).sort();
   const lost = comments(fs.readFileSync(f, 'utf8')).filter(c => !comments(out).includes(c));
   // 2回目の往復で完全に同じ文字列になること（安定性）
   const model2 = JSON.parse(execFileSync(bin, ['model', tmp], {maxBuffer: 1 << 28}).toString());

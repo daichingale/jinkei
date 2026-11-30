@@ -398,6 +398,8 @@ pub struct ShowAst {
     pub look: Option<String>,
     /// 自分用の格子。書かれていなければ None
     pub grid: Option<GridAst>,
+    /// floor ブロック（床の印）。書かれていなければ None（= 会場の標準）
+    pub floor: Option<crate::floor::FloorAst>,
     pub sections: Vec<SectionAst>,
     pub sets: Vec<SetAst>,
     pub parts: Vec<PartAst>,
@@ -549,6 +551,187 @@ impl Parser {
             }
             _ => Err(self.err("数値が必要です")),
         }
+    }
+
+
+    // ---- floor ブロック（床の印）----
+    fn onoff(&mut self) -> Result<bool> {
+        if let Tok::Ident(x) = self.cur().tok.clone() {
+            let v = match x.as_str() {
+                "on" | "オン" | "あり" | "true" | "yes" => Some(true),
+                "off" | "オフ" | "なし" | "false" | "no" => Some(false),
+                _ => None,
+            };
+            if let Some(v) = v {
+                self.bump();
+                return Ok(v);
+            }
+        }
+        Err(self.err("on / off が必要です"))
+    }
+    fn pt2(&mut self) -> Result<(f64, f64)> {
+        self.expect_sym("(")?;
+        let x = self.num()?;
+        self.expect_sym(",")?;
+        let y = self.num()?;
+        self.expect_sym(")")?;
+        Ok((x, y))
+    }
+    fn pos_num(&mut self, what: &str) -> Result<f64> {
+        let p = self.pos();
+        let v = self.num()?;
+        if !(v > 0.0) {
+            return Err(Error::at(p.line, p.col, format!("{}は正の数にしてください", what)));
+        }
+        Ok(v)
+    }
+    fn floor_block(&mut self) -> Result<crate::floor::FloorAst> {
+        use crate::floor::{kind_alias, FloorAst, MarkAst};
+        self.expect_sym("{")?;
+        let mut fl = FloorAst::default();
+        loop {
+            if self.is_sym("}") {
+                self.bump();
+                break;
+            }
+            if self.eat_sym(";") {
+                continue;
+            }
+            let note = self.lead();
+            if matches!(self.cur().tok, Tok::Eof) {
+                return Err(self.err("'}' で閉じられていません"));
+            }
+            let (kw, kp) = self.ident()?;
+            if kw == "size" || kw == "大きさ" {
+                let w = self.pos_num("フロアの大きさ")?;
+                self.expect_kw("x")?;
+                let d = self.pos_num("フロアの大きさ")?;
+                fl.size = Some((w, d));
+                continue;
+            }
+            let Some(kind) = kind_alias(&kw) else {
+                return Err(Error::at(kp.line, kp.col, format!("floor の中の「{}」が分かりません（size / frame / square / rect / cross / points / grid / line / circle / point / text / hatch / venue）", kw)));
+            };
+            let mut m = MarkAst { kind: kind.into(), note, ..Default::default() };
+            match kind {
+                "square" => {
+                    let v = self.pos_num("正方形の大きさ")?;
+                    m.kind = "rect".into();
+                    m.w = Some(v);
+                    m.d = Some(v);
+                }
+                "rect" => {
+                    let w = self.pos_num("四角の大きさ")?;
+                    self.expect_kw("x")?;
+                    let d = self.pos_num("四角の大きさ")?;
+                    m.w = Some(w);
+                    m.d = Some(d);
+                }
+                "points" => {
+                    if matches!(self.cur().tok, Tok::Num(_)) {
+                        let p = self.pos();
+                        let v = self.num()?;
+                        if !(0.5..=100.0).contains(&v) {
+                            return Err(Error::at(p.line, p.col, "points（ポイントの間隔）は 0.5〜100 で書いてください"));
+                        }
+                        m.step = Some(v);
+                    }
+                }
+                "grid" => {
+                    if self.eat_kw("step") || self.eat_kw("stride") || self.eat_kw("歩") {
+                    } else if matches!(self.cur().tok, Tok::Num(_)) {
+                        let p = self.pos();
+                        let v = self.num()?;
+                        if !(0.1..=50.0).contains(&v) {
+                            return Err(Error::at(p.line, p.col, "grid（格子の間隔）は 0.1〜50 で書いてください（歩ごとなら grid step）"));
+                        }
+                        m.step = Some(v);
+                    }
+                }
+                "line" | "hatch" => {
+                    m.a = Some(self.pt2()?);
+                    if !(self.eat_sym("->") || self.eat_kw("to")) {
+                        return Err(self.err("'->' が必要です（例: line (-15, 0) -> (15, 0)）"));
+                    }
+                    m.b = Some(self.pt2()?);
+                }
+                "circle" => m.r = Some(self.pos_num("円の半径")?),
+                "point" => m.at = Some(self.pt2()?),
+                "text" => {
+                    m.text = Some(self.string()?);
+                }
+                _ => {}
+            }
+            loop {
+                let Tok::Ident(k) = self.cur().tok.clone() else { break };
+                match k.as_str() {
+                    "at" | "位置" => {
+                        self.bump();
+                        m.at = Some(self.pt2()?);
+                    }
+                    "name" | "名前" => {
+                        self.bump();
+                        m.name = Some(self.string()?);
+                    }
+                    "color" | "色" => {
+                        self.bump();
+                        m.color = Some(self.string()?);
+                    }
+                    "width" | "太さ" => {
+                        self.bump();
+                        m.width = Some(self.pos_num("太さ")?);
+                    }
+                    "style" | "線種" => {
+                        self.bump();
+                        let sp = self.pos();
+                        let st = match self.cur().tok.clone() {
+                            Tok::Ident(x) | Tok::Str(x) => {
+                                self.bump();
+                                x
+                            }
+                            _ => return Err(self.err("style の後には solid / dash / dot")),
+                        };
+                        m.style = Some(
+                            match st.as_str() {
+                                "solid" | "実線" => "solid",
+                                "dash" | "dashed" | "破線" => "dash",
+                                "dot" | "dotted" | "点線" => "dot",
+                                _ => return Err(Error::at(sp.line, sp.col, format!("線種「{}」が分かりません（solid / dash / dot）", st))),
+                            }
+                            .into(),
+                        );
+                    }
+                    "label" | "ラベル" => {
+                        self.bump();
+                        m.label = Some(self.onoff()?);
+                    }
+                    "hidden" | "非表示" => {
+                        self.bump();
+                        m.hidden = true;
+                    }
+                    "lock" | "locked" | "固定" => {
+                        self.bump();
+                        m.locked = true;
+                    }
+                    "outside" | "外側" => {
+                        self.bump();
+                        m.outside = Some(self.onoff()?);
+                    }
+                    "size" | "大きさ" if m.kind == "text" => {
+                        self.bump();
+                        m.size = Some(self.pos_num("文字の大きさ")?);
+                    }
+                    "gap" | "間隔" if m.kind == "hatch" => {
+                        self.bump();
+                        m.gap = Some(self.pos_num("斜線の間隔")?);
+                    }
+                    _ => break,
+                }
+            }
+            m.tail = self.tail();
+            fl.marks.push(m);
+        }
+        Ok(fl)
     }
 
     // ---- 式 ----
@@ -988,6 +1171,7 @@ impl Parser {
             stride: None,
             look: None,
             grid: None,
+            floor: None,
             sections: vec![],
             sets: vec![],
             parts: vec![],
@@ -1096,6 +1280,7 @@ impl Parser {
                     }
                     s.grid = Some(GridAst { sp, ox, oy, color });
                 }
+                "floor" | "フロア" => s.floor = Some(self.floor_block()?),
                 "look" | "見た目" => {
                     let lp = self.pos();
                     let name = match self.cur().tok.clone() {
@@ -1169,7 +1354,7 @@ impl Parser {
                     return Err(Error::at(
                         kp.line,
                         kp.col,
-                        format!("不明なキーワード「{}」（field / tempo / section / set / part / clearance / maxstep / stride / look / grid が使えます）", kw),
+                        format!("不明なキーワード「{}」（field / tempo / section / set / part / clearance / maxstep / stride / look / grid / floor が使えます）", kw),
                     ))
                 }
             }

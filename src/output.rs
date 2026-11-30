@@ -34,20 +34,22 @@ pub fn num(v: f64) -> String {
 
 pub fn json(s: &Show, r: &Report) -> String {
     let mut o = String::new();
+    let ft = crate::floor::field_tail(&s.field);
     let field = match &s.field.kind {
         FieldKind::Football { level, hash } => {
-            format!("{{\"type\":\"football\",\"level\":{},\"hash\":{},\"bsl\":{},\"stride_m\":{}}}", js(level), num(*hash), num(BSL), num(s.field.stride_m))
+            format!("{{\"type\":\"football\",\"level\":{},\"hash\":{},\"bsl\":{},\"stride_m\":{}{}}}", js(level), num(*hash), num(BSL), num(s.field.stride_m), ft)
         }
-        FieldKind::Floor { w, d } => format!("{{\"type\":\"floor\",\"w\":{},\"d\":{},\"stride_m\":{}}}", num(*w), num(*d), num(s.field.stride_m)),
+        FieldKind::Floor { w, d } => format!("{{\"type\":\"floor\",\"w\":{},\"d\":{},\"stride_m\":{}{}}}", num(*w), num(*d), num(s.field.stride_m), ft),
         FieldKind::Gym { w, d } => format!(
-            "{{\"type\":\"gym\",\"w\":{},\"d\":{},\"margin\":{},\"stride_m\":{}}}",
+            "{{\"type\":\"gym\",\"w\":{},\"d\":{},\"margin\":{},\"stride_m\":{}{}}}",
             num(*w),
             num(*d),
             num(crate::field::GYM_MARGIN),
-            num(s.field.stride_m)
+            num(s.field.stride_m),
+            ft
         ),
         FieldKind::Stage { w, d, wing } => {
-            format!("{{\"type\":\"stage\",\"w\":{},\"d\":{},\"wing\":{},\"stride_m\":{}}}", num(*w), num(*d), num(*wing), num(s.field.stride_m))
+            format!("{{\"type\":\"stage\",\"w\":{},\"d\":{},\"wing\":{},\"stride_m\":{}{}}}", num(*w), num(*d), num(*wing), num(s.field.stride_m), ft)
         }
     };
     let _ = write!(

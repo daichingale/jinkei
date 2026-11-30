@@ -6,6 +6,7 @@
 pub mod analyze;
 pub mod build;
 pub mod field;
+pub mod floor;
 pub mod fix;
 pub mod geom;
 pub mod instruments;

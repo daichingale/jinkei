@@ -619,6 +619,9 @@ const CAT = {
   counter_march: {ja: 'カウンターマーチ', grp: '動かす', req: [], ex: 'カウンターマーチにして'},
   gate: {ja: 'ゲート（扉のように回る）', grp: '動かす', req: [], ex: 'ゲートで回して'},
   grid_design: {ja: '自分の格子', grp: '表示', req: [], ex: '自分の格子を作りたい'},
+  floor_edit: {ja: 'フロア／ラインの編集', grp: '表示', req: [], ex: 'フロアの線を編集したい'},
+  floor_templates: {ja: 'フロアのテンプレート', grp: '表示', req: [], ex: 'フロアのテンプレートを選びたい'},
+  floor_hatch: {ja: '斜線エリアを足す', grp: '表示', req: [], ex: 'スタート位置に斜線を追加して'},
   tab_edit: {ja: 'ページタブ（記号・色）', grp: '時間', req: [], ex: 'セットに記号と色をつけたい'},
   align_grid: {ja: '位置をそろえる', grp: '動かす', req: [], ex: '位置をマス目にそろえて'},
   adjust_panel: {ja: '押す・微調整パネル', grp: '動かす', req: [], ex: '微調整のパネルを出して'},
@@ -687,7 +690,7 @@ const RESOLVE = {
   select_all: () => ({}),
   select_none: () => ({}),
   select_invert: () => ({}),
-  glue() { return {}; }, morph() { return {}; }, match_forms() { return {}; }, write_backwards() { return {}; }, select_back() { return {}; }, select_forward() { return {}; }, select_recent() { return {}; }, stagger() { return {}; }, pace() { return {}; }, lengthen() { return {}; }, shift_all() { return {}; }, seq_push() { return {}; }, counter_march() { return {}; }, gate() { return {}; }, grid_design() { return {}; }, tab_edit() { return {}; }, align_grid() { return {}; }, adjust_panel() { return {}; },
+  glue() { return {}; }, morph() { return {}; }, match_forms() { return {}; }, write_backwards() { return {}; }, select_back() { return {}; }, select_forward() { return {}; }, select_recent() { return {}; }, stagger() { return {}; }, pace() { return {}; }, lengthen() { return {}; }, shift_all() { return {}; }, seq_push() { return {}; }, counter_march() { return {}; }, gate() { return {}; }, grid_design() { return {}; }, floor_edit() { return {}; }, floor_templates() { return {}; }, floor_hatch() { return {}; }, tab_edit() { return {}; }, align_grid() { return {}; }, adjust_panel() { return {}; },
   select(P, ctx, o) {
     const t = targetOf(P); o.args.target = t;
     if (!t || !(t.secs || t.ids || t.all || t.nth || t.region || t.parity)) { o.missing.push({slot: 'target', q: 'だれを選びますか？（セクション・番号・前の列など）', choices: secChoices(ctx, 'target')}); return; }
@@ -941,6 +944,9 @@ function describe(intent, args, ctx) {
     case 'counter_march': return 'カウンターマーチのパネルを開く';
     case 'gate': return 'ゲートのパネルを開く';
     case 'grid_design': return '自分の格子（間隔・原点・色）を決めるパネルを開く';
+    case 'floor_edit': return 'フロア／ラインエディターを開く（30m・20mの線などを見ながら直接編集）';
+    case 'floor_templates': return 'フロアのテンプレート（コンテスト・バスケ・パレード…）を選ぶ画面を開く';
+    case 'floor_hatch': return 'フロアに斜線エリア（スタート位置など）を足す';
     case 'tab_edit': return 'ページタブ（記号・色）のパネルを開く';
     case 'align_grid': return '位置をマス目や5mポイントにそろえるパネルを開く';
     case 'adjust_panel': return '押す・微調整（アジャスター）のパネルを開く';

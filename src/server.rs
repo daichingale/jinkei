@@ -32,6 +32,7 @@ const PW_UI_JS: &str = include_str!("pyware_ui.js");
 // 描画・選択・編集ツール（Pyware 3D の基本ツール相当）
 const DT_JS: &str = include_str!("drilltools.js");
 const DT_UI_JS: &str = include_str!("drilltools_ui.js");
+const FLOOR_ED_JS: &str = include_str!("floor_ed.js");
 const CMD_CORE_JS: &str = include_str!("cmd_core.js");
 const CMD_UI_JS: &str = include_str!("cmd_ui.js");
 /// 日本語で指示する判断AIの重み（tools/train_cmd_ai.js が作る。約 290KB）
@@ -60,6 +61,7 @@ pub fn editor_page() -> String {
         .replace("__PW_UI__", PW_UI_JS)
         .replace("__DT__", DT_JS)
         .replace("__DT_UI__", DT_UI_JS)
+        .replace("__FLOOR_ED__", FLOOR_ED_JS)
         .replace("__MOTION__", crate::output::MOTION_JS)
         .replace("__SC_CORE__", SC_CORE_JS)
         .replace("__UX__", UX_JS)
