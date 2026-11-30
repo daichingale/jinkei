@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const {jinkeiCompile} = require('../web/engine.js');
+const mini = require('./minify.js');
 const ROOT = path.resolve(__dirname, '..');
 const rs = fs.readFileSync(path.join(ROOT, 'src/output.rs'), 'utf8');
 const mat = rs.match(/const TEMPLATE: &str = r##"([\s\S]*?)"##;/);
@@ -12,15 +13,6 @@ if (!mat) throw new Error('src/output.rs のプレビューテンプレートが
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const motion = ['motion.js', 'strike.js', 'bravura.js', 'staff.js', 'reel.js', 'audio.js', 'musicxml.js']
   .map(f => read('src/' + f)).join('\n');
-const values = {
-  '__TITLE__': '__JK_TITLE__',
-  '__DATA__': '__JK_DATA__',
-  '__FIELD2D__': read('src/field2d.js'),
-  '__MOTION__': motion,
-  '__THREE__': read('vendor/three.min.js'),
-  '__HUMAN__': fs.readFileSync(path.join(ROOT, 'assets/human2.bin.gz')).toString('base64'),
-  '__VIEW3D__': read('src/view3d.js'),
-};
 // 3D 部品（three.js・人体データ・view3d.js）を別ファイルにして読み込む版（Pages 用）
 const PAGES_TAIL = `<script>
 /* 3D 部品（three.js・人体データ・view3d.js）は 3D を初めて開くときに別ファイルから読み込む。
@@ -42,17 +34,35 @@ const PAGES_TAIL = `<script>
   if (/(^|&)(view=3d|rec=1)/.test(location.hash.slice(1))) window.jkLoad3d();
 })();
 </script>`;
-function previewTemplate(opts) {
+// <script>・<style> の中身を圧縮する（データ・text/plain・差し込み位置だけのものは触らない）
+function minifyInline(html) {
+  html = html.replace(/<script>([\s\S]*?)<\/script>/g, (m, c) => (/^\s*__[A-Z0-9_]+__\s*$/.test(c) ? m : '<script>' + mini.js(c) + '</script>'));
+  return html.replace(/<style>([\s\S]*?)<\/style>/g, (m, c) => '<style>' + mini.css(c) + '</style>');
+}
+// ひな形（__FIELD2D__ __MOTION__ __THREE__ __HUMAN__ __VIEW3D__ は差し込み位置のまま）。タイトルとデータだけ __JK_TITLE__ / __JK_DATA__ にしてある
+function previewScaffold(opts) {
   let html = mat[1];
   if (opts && opts.pages) {
-    html = html.replace(/<script type="text\/plain" id="jk-three">__THREE__<\/script>\n<script type="text\/plain" id="jk-human">__HUMAN__<\/script>\n<script type="text\/plain" id="jk-view3d">__VIEW3D__<\/script>\n<script>\n\/\* 3D 部品[\s\S]*?<\/script>/, () => PAGES_TAIL)
+    html = html.replace(/<script type="text\/plain" id="jk-three">__THREE__<\/script>\n<script type="text\/plain" id="jk-human">__HUMAN__<\/script>\n<script type="text\/plain" id="jk-view3d">__VIEW3D__<\/script>\n<script>[\s\S]*?<\/script>/, () => PAGES_TAIL)
       .replace('<head><meta charset="utf-8">', '<head><meta charset="utf-8"><base href="__JK_BASE__">');
     if (html.includes('__THREE__')) throw new Error('Pages 用のテンプレート置換に失敗しました');
   }
-  for (const [key, value] of Object.entries(values)) html = html.split(key).join(value);
+  html = html.split('__TITLE__').join('__JK_TITLE__').split('__DATA__').join('__JK_DATA__');
+  return minifyInline(html);
+}
+function previewTemplate(opts) {
+  let html = previewScaffold(opts);
+  const full = {
+    '__FIELD2D__': mini.js(read('src/field2d.js')),
+    '__MOTION__': mini.js(motion),
+    '__THREE__': read('vendor/three.min.js'),
+    '__HUMAN__': fs.readFileSync(path.join(ROOT, 'assets/human2.bin.gz')).toString('base64'),
+    '__VIEW3D__': mini.js(read('src/view3d.js')),
+  };
+  for (const [key, value] of Object.entries(full)) html = html.split(key).join(value);
   return html;
 }
-module.exports = {previewTemplate, PAGES_TAIL};
+module.exports = {previewTemplate, previewScaffold, PAGES_TAIL};
 if (require.main === module) {
   const [srcFile, outFile] = process.argv.slice(2);
   if (!srcFile || !outFile) {

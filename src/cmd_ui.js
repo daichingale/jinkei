@@ -19,6 +19,16 @@ const fail = m => Object.assign(new Error(m), {cmd: true});
 
 // ===================================================================== 今のショーを、判断に渡す形にする
 const showReady = () => !!(API && API.ready());
+// 判断モデル（約 300KB）は、入力欄に初めて触れたとき・日本語で指示しはじめたときに読み込む（ブラウザ版。tools/jkmod.js の 'cmd_model'）。
+// 最初から埋め込んである版（jinkei web・テスト）は、そのまま使う
+const lazyModel = () => !!(window.jkMod && window.jkMod.reg && window.jkMod.reg.cmd_model);
+let modelP = null;
+function ensureModel() {
+  if (CMD.modelReady()) return Promise.resolve(true);
+  if (!lazyModel()) return Promise.resolve(false);
+  if (!modelP) modelP = window.jkMod.text('cmd_model').then(t => { CMD.loadModel(JSON.parse(t)); return true; }).catch(e => { modelP = null; throw e; });
+  return modelP;
+}
 function buildCtx() {
   if (!showReady()) return {sections: [], members: [], sel: [], sets: [], curSet: 0, field: {type: 'gym'}, stride: 0.625, beatsPerBar: 4};
   const D = R.data, k = Math.min(curSet, D.sets.length - 1), pos = D.sets[k].pos;
@@ -348,6 +358,11 @@ function makeAsk(host) {
   function recompute() {
     clearAuto(); S.armed = false; S.pick = 0;
     if (!S.text.trim()) { S.u = null; S.steps = null; S.status = 'idle'; return; }
+    if (!CMD.modelReady() && lazyModel()) {   // モデルを読み込むあいだは待ち表示にして、読めたらもう一度判断する
+      S.u = null; S.steps = null; S.status = 'idle'; S.loading = true;
+      ensureModel().then(() => { S.loading = false; recompute(); render(); armAuto(false); }, () => { S.loading = false; S.fail = true; render(); });
+      return;
+    }
     const t0 = performance.now();
     S.u = CMD.understand(S.text, buildCtx());
     S.ms = performance.now() - t0;
@@ -364,7 +379,7 @@ function makeAsk(host) {
     let html = '';
     if (S.status === 'idle') {
       const ch = chipsFor(buildCtx()), hist = histOf().filter(h => !ch.includes(h)).slice(0, 2);
-      html = `<div class="ai-card ai-idle"><div class="ai-ex">${showReady() ? '' : '<p class="ai-w">ショーを読み込むと、使えるようになります。</p>'}<span class="ai-l">例</span>${hist.concat(ch).map(c => btn(esc(c), () => host.setText(c), 'ai-chip')).join('')}</div><p class="ai-note">順番に書けば、まとめて実行できます（例:「トランペットを選んで前に3歩、それから円に」）。実行したあとは「元に戻す」1回で戻せます。</p></div>`;
+      html = `<div class="ai-card ai-idle"><div class="ai-ex">${showReady() ? '' : '<p class="ai-w">ショーを読み込むと、使えるようになります。</p>'}${S.loading ? '<p class="ai-w">指示の仕組みを読み込んでいます…</p>' : S.fail ? '<p class="ai-w">指示の仕組みを読み込めませんでした。通信を確かめてください。</p>' : ''}<span class="ai-l">例</span>${hist.concat(ch).map(c => btn(esc(c), () => host.setText(c), 'ai-chip')).join('')}</div><p class="ai-note">順番に書けば、まとめて実行できます（例:「トランペットを選んで前に3歩、それから円に」）。実行したあとは「元に戻す」1回で戻せます。</p></div>`;
     } else if (S.status === 'run' || S.status === 'confirm') {
       const conf = pct(S.u.conf), many = S.steps.length > 1, danger = S.status === 'confirm';
       const list = many ? `<ol class="ai-steps">${S.steps.map(s => `<li>${esc(s.preview)}</li>`).join('')}</ol>` : `<div class="ai-one">${esc(S.steps[0].preview)}</div>`;
@@ -484,7 +499,7 @@ function palSetMode(on) {
   if (PAL.inp) { PAL.inp.placeholder = PAL.manual ? 'やりたいことを日本語で（例: トランペットを前に3歩動かして）' : 'やりたいことを入力（例: さくじょ / sakujo / 回転 / 保存）'; }
   if (!PAL.manual) { PAL.ctl.reset(); palHide(); PAL.hooks.render(PAL.inp.value); } else { PAL.ctl.onInput(PAL.inp.value); }
 }
-function palShow(q) { PAL.shown = true; PAL.list.classList.add('ai-on'); PAL.ctl.onInput(q); }
+function palShow(q) { ensureModel().catch(() => {}); PAL.shown = true; PAL.list.classList.add('ai-on'); PAL.ctl.onInput(q); }
 function palHide() { PAL.shown = false; if (PAL.list) PAL.list.classList.remove('ai-on'); }
 function palReset(opt) {
   if (!PAL.ctl) return;
@@ -518,7 +533,7 @@ function mountBar() {
     menuBtn() { API.openPalette(); },
     onRender() { BAR.panel.hidden = !bar.classList.contains('open'); }
   });
-  BAR.inp.addEventListener('focus', () => { show(); BAR.ctl.onInput(BAR.inp.value); });
+  BAR.inp.addEventListener('focus', () => { ensureModel().catch(() => {}); show(); BAR.ctl.onInput(BAR.inp.value); });
   BAR.inp.addEventListener('input', () => { show(); BAR.ctl.onInput(BAR.inp.value); });
   BAR.inp.addEventListener('keydown', e => {
     if (e.isComposing || e.keyCode === 229) return;
@@ -542,11 +557,12 @@ function init() {
   window.JKCMDUI.api = API;
 }
 const UI = {
-  init, ready: () => !!(API && CMD.modelReady()), buildCtx, chipsFor,
+  init, ready: () => !!(API && (CMD.modelReady() || lazyModel())), load: ensureModel, buildCtx, chipsFor,
   palMount, palActive: () => PAL.manual, palRender: q => palShow(q), palAuto: q => { if (!PAL.ctl) return; palShow(q); }, palHide, palKey, palReset, palStart(q) { palSetMode(true); PAL.inp.value = q; PAL.ctl.onInput(q); PAL.inp.focus(); },
   // テスト・外部から: 文を判断して（確認が要るものも含めて）実行する
-  decide: text => CMD.understand(text, buildCtx()),
+  decide: text => CMD.understand(text, buildCtx()),   // モデルを遅れて読む版では、先に await JKCMDUI.load()
   async run(text, o) {
+    await ensureModel();
     const u = CMD.understand(text, buildCtx());
     if (!(u.status === 'run' || (u.status === 'confirm' && o && o.confirm))) return {ok: false, status: u.status, u};
     const res = await runCommand(u.steps, text);

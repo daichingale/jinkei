@@ -6,6 +6,7 @@
 終了コード 0 = 合格。"""
 import sys, os, re, json, time
 from playwright.sync_api import sync_playwright
+from jk_wait import settle
 ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox']
 URL = sys.argv[1]; OUT = sys.argv[2] if len(sys.argv) > 2 else '/tmp/pcp'
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,9 +21,9 @@ def boot(b, w=1440, h=900, mode='pro', show=SRC, name='opener.jk', clear=True):
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: m.type == 'error' and 'favicon' not in m.text and '404' not in m.text and errs.append('console: ' + m.text[:160]))
-    pg.goto(URL); pg.wait_for_timeout(400)
+    pg.goto(URL); settle(pg); pg.wait_for_timeout(400)
     pg.evaluate("(m)=>{localStorage.setItem('jk_ux_v1',JSON.stringify({mode:m,welcomed:true,tourDone:true}))}", mode)
-    pg.reload(); pg.wait_for_timeout(1400)
+    pg.reload(); settle(pg); pg.wait_for_timeout(1400)
     if show:
         pg.evaluate("(a)=>loadLocal(a[0],a[1],null)", [show, name]); pg.wait_for_timeout(1300)
     return ctx, pg, errs

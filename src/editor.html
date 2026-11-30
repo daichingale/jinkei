@@ -267,6 +267,9 @@ __UX_CSS__
 <style id="mobile-css">/* スマホ（src/mobile.css） */
 __MOBILE_CSS__
 </style>
+<style id="mobile-trend-css">/* スマホの流行りのアプリっぽい操作（src/mobile_trend.css） */
+__MOBILE_TREND_CSS__
+</style>
 <style id="pcui-css">/* PC・タブレットの画面まわり（src/pcui.css） */
 __PCUI_CSS__
 </style>
@@ -2534,6 +2537,7 @@ function updateScoreView() {
     e.style.color = msg ? '' : '#ffd23f';
     const dp = D && D.parts && D.parts[i];
     if (dp && !(scorePlay && scorePlay.i === i)) {
+      if (typeof jkStaff === 'undefined' && window.jkMod) { jkMod.use('score').then(updateScoreView, () => {}); return; }   // 譜面の部品（楽譜フォント・五線）は初めて譜面を見るときに読む
       const len = Math.max(dp.end - dp.start, 1);
       const inst = jkStaff.instOf(D, dp);
       st.innerHTML = dp.notes.length ? jkStaff(dp, dp.start, dp.end, Math.ceil(80 + len * 60), staffH(inst), null, {inst}) : '';
@@ -2542,6 +2546,7 @@ function updateScoreView() {
   });
 }
 function playPart(i, btn) {
+  if (typeof jkStaff === 'undefined' && window.jkMod) { jkMod.use('score').then(() => playPart(i, btn), () => {}); return; }
   const was = scorePlay && scorePlay.i === i;
   stopScore(); stopPlay();
   if (was) { updateScoreView(); return; }
@@ -2569,6 +2574,7 @@ function importXml(i) {
   f.onchange = async () => {
     const file = f.files[0]; if (!file) return;
     try {
+      if (typeof jkImportMusicXml === 'undefined' && window.jkMod) await jkMod.use('score');
       const text = /\.mxl$/i.test(file.name) ? await jkUnpackMxl(await file.arrayBuffer()) : await file.text();
       let r = jkImportMusicXml(text);
       if (r.parts.length > 1) {
@@ -2698,8 +2704,11 @@ $('undo').onclick = undo; $('redo').onclick = redo;
 // ブラウザ版（jinkei web）: プレビューはひな形から作ってBlob URLで開く
 function openLocalPreview(hash) {
   if (!R || lastErr) { notice('エラーを直してからプレビューしてください'); return; }
-  const h = JK_LOCAL.previewHtml(R.data, R.data.name);
-  window.open(URL.createObjectURL(new Blob([h], {type: 'text/html'})) + (hash || ''), '_blank');
+  const open = (w, h) => { const u = URL.createObjectURL(new Blob([h], {type: 'text/html'})) + (hash || ''); if (w) w.location.href = u; else window.open(u, '_blank'); };
+  if (JK_LOCAL.previewIsReady()) { open(null, JK_LOCAL.previewHtml(R.data, R.data.name)); return; }
+  // ひな形はまだ読み込み中（初めて使うとき）: 先に窓を開けておき（ポップアップ対策）、できたら中身を入れる
+  const w = window.open('about:blank', '_blank'), data = R.data;
+  JK_LOCAL.previewReady().then(() => open(w, JK_LOCAL.previewHtml(data, data.name)), e => { if (w) w.close(); notice('プレビューを準備できませんでした: ' + (e && e.message || e)); });
 }
 // ---- 印刷（A4・白地・モノクロでも読める。jkField.print は field2d.js） ----
 $('printbtn').onclick = e => {
@@ -2804,6 +2813,7 @@ if (window.JK_LOCAL) {
 // ---- 起動 ----
 renderTools();
 (async () => {
+  if (window.jkModReady) await window.jkModReady;   /* ブラウザ版: 画面の部品（ux・ショートカット・スマホ/PC の画面…）を読み終えてから始める（tools/jkmod.js） */
   const r = await fetch('/api/source').then(r => r.json());
   if (window.JK_PROJECT) {
     JK_PROJECT.start(r.name, r.source, (name, source, handle) => adoptLocal(source, name, handle));
@@ -2845,6 +2855,12 @@ __SC__
 </script>
 <script>/* mobile */
 __MOBILE__
+</script>
+<script>/* mobile trend core（ストーリー・リアクション・ログの計算。src/mobile_trend_core.js） */
+__MOBILE_TREND_CORE__
+</script>
+<script>/* mobile trend（ストーリー再生・丸いチップ・長押し・練習チェック・練習ログ・共有。src/mobile_trend.js） */
+__MOBILE_TREND__
 </script>
 <script>/* pcui（PC・タブレットの画面まわり。src/pcui.js。最後に読む） */
 __PCUI__

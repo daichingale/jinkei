@@ -10,6 +10,7 @@
 終了コード 0 = 合格。"""
 import sys
 from playwright.sync_api import sync_playwright
+from jk_wait import settle
 ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox']
 URL = sys.argv[1]; OUT = sys.argv[2] if len(sys.argv) > 2 else '/tmp/fe'
 SRC = 'show "t" {\n  field gym\n  section a "A" 2\n  set 1 { a : line (0,0) -> (4,0) }\n}\n'
@@ -29,9 +30,9 @@ def run(b, mobile):
     ctx = b.new_context(**kw); pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: m.type == 'error' and 'favicon' not in m.text and errs.append('console: ' + m.text[:150]))
-    pg.goto(URL); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(600)
+    pg.goto(URL); settle(pg); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(600)
     pg.evaluate("localStorage.setItem('jk_ux_v1',JSON.stringify({mode:'pro',welcomed:true,tourDone:true}))")
-    pg.reload(); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(900)
+    pg.reload(); settle(pg); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(900)
     pg.evaluate("(s)=>loadLocal(s,'t.jk',null)", SRC); pg.wait_for_timeout(1000)
     tag = 'm' if mobile else 'd'
     # 標準の印が、2D の画面にはっきり描かれている（白・2px 以上・不透明）
@@ -99,7 +100,7 @@ def run(b, mobile):
     # 入力欄・ボタンの大きさ（スマホは 44px）
     if mobile:
         pg.evaluate("JKFL.apply('contest')"); pg.evaluate("JKFL.open()"); pg.wait_for_timeout(500)
-        small = pg.evaluate("""()=>[...document.querySelectorAll('.fe .fe-row button, .fe .fe-chip, .fe .fe-tool, .fe-acts button')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.height<43||r.width<43)}).map(e=>e.className+':'+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height)).slice(0,6)""")
+        small = pg.evaluate("""()=>[...document.querySelectorAll('.fe .fe-row button, .fe .fe-chip, .fe .fe-tool, .fe-acts button')].filter(e=>{const r=e.getBoundingClientRect();const cd=e.closest('details');return r.width>0&&!(cd&&!cd.open)&&(r.height<43||r.width<43)}).map(e=>e.className+':'+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height)).slice(0,6)""")
         need(not small, f'[{tag}] 操作の的が 44px 以上 {small}')
         pg.screenshot(path=f'{OUT}_{tag}_panel.png')
     over = pg.evaluate("document.documentElement.scrollWidth>window.innerWidth+1")

@@ -1,0 +1,8 @@
+{
+  "name": "jinkei-build-tools",
+  "private": true,
+  "description": "ビルド用の補助（任意）。esbuild があれば圧縮に使い、無ければ tools/minify.js の簡易圧縮を使う。実行: cd tools && npm install",
+  "devDependencies": {
+    "esbuild": "0.25.0"
+  }
+}

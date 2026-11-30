@@ -717,6 +717,15 @@ if (window.jkFlActions) window.jkFlActions(def, IC);
 // PC-POWER-HOOK: src/pc_power.js が、整列・選択・見せ方・履歴・データ・別窓などの操作をこの表に足す
 if (window.jkPcActions) window.jkPcActions(def, (id, name) => { GROUPS.push([id, name]); GNAME[id] = name; });
 
+// ブラウザ版（tools/jkmod.js）: あとから読み込んだ部品（Pyware・描画ツール・フロア・PC の便利機能）の操作を、できあがった表へ足す。
+// 読み込み順どおり（この前に読んだ）ときは上の呼び出しで足されるので、これは使われない
+window.jkScLate = function (fn, name) {
+  const n = ACTIONS.length;
+  fn(def, /Dt|Fl/.test(name || '') ? IC : (id, nm) => { GROUPS.push([id, nm]); GNAME[id] = nm; });
+  for (const a of ACTIONS.slice(n)) DEFAULTS[a.id] = a.keys.slice();
+  loadKeymap();
+};
+
 // ================= キーの割り当て（既定 + 保存した変更） =================
 const DEFAULTS = Object.fromEntries(ACTIONS.map(a => [a.id, a.keys.slice()]));
 let KM = {}, INDEX = new Map();
@@ -998,6 +1007,7 @@ function runPal(i) {
   setTimeout(() => { rememberRecent(a.id); execute(a, {}, (KM[a.id] || [])[0] || ''); }, 0);
 }
 function openPalette(opt) {
+  if (window.jkMod) jkMod.idle();   // 使い始めたので、あとから読む部品（ブラウザ版）を待たずに読む
   if (document.querySelector('dialog[open]')) return;
   closeSheet();
   if (!palEl) buildPalette();

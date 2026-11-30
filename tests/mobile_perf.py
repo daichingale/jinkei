@@ -18,7 +18,7 @@ def main():
         pg.goto(URL); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(1200)
         pg.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
         # 40人以上のショーを読み込む
-        pg.evaluate("""() => { const ex = (window.JK_EXAMPLES||[]).filter(e => /parade_contest\\.jk/.test(e.file))[0] || window.JK_EXAMPLES[0]; compile(ex.src, true); }""")
+        pg.evaluate("""async () => { if (window.jkMod) await jkMod.use('examples'); const ex = (window.JK_EXAMPLES||[]).filter(e => /parade_contest\\.jk/.test(e.file))[0] || window.JK_EXAMPLES[0]; compile(ex.src, true); }""")
         pg.wait_for_function("R && R.data && R.data.performers.length>=30", timeout=30000); pg.wait_for_timeout(800)
         pg.evaluate("setTool('select');jkSheet&&jkSheet.set('peek',false)")
         # 全員を選ぶ（いちばん重い場合）

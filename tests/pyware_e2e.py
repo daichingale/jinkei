@@ -14,6 +14,7 @@
 """
 import sys, os, math, struct, wave, json, subprocess, tempfile
 from playwright.sync_api import sync_playwright
+from jk_wait import settle
 ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--autoplay-policy=no-user-gesture-required']
 URL = sys.argv[1]; OUT = sys.argv[2] if len(sys.argv) > 2 else '/tmp/pwe2e'
 BPM = 104; START = 0.62
@@ -68,9 +69,9 @@ def run(p, dev):
         pg.select_option(sel, v)
     shot = lambda n: pg.screenshot(path=f'{OUT}_{tag}_{n}.png')
     print(f'--- {dev}')
-    pg.goto(URL); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(1200)
+    pg.goto(URL); settle(pg); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(1200)
     pg.evaluate("document.getElementById('uxwelcome') && document.getElementById('uxwelcome').close()")
-    pg.evaluate("loadLocal(JK_EXAMPLES.find(e=>e.file==='battery.jk').src,'battery.jk',null)"); pg.wait_for_timeout(1500)
+    pg.evaluate("(async()=>{if(window.jkMod)await jkMod.use('examples');loadLocal(JK_EXAMPLES.find(e=>e.file==='battery.jk').src,'battery.jk',null)})()"); pg.wait_for_timeout(1500)
     need(pg.evaluate("!!document.getElementById('pw-tab-clinic') && !!document.getElementById('pw-tab-music') && !!document.getElementById('pw-tab-prod')"), '新しいタブ（クリニック・音楽・制作表）がある')
     # ---------- クリニック ----------
     click('#pw-tab-clinic'); pg.wait_for_timeout(600)
@@ -123,9 +124,9 @@ def run(p, dev):
     fc.value.set_files(path); pg.wait_for_timeout(500); need(pg.evaluate("jkPw.state.sync.anchor") == 1, '同期ファイルを読み込める')
     pg.evaluate("jkPw.state.sync.anchor=0; JKSync && 0");
     # 再読み込みしても曲は端末に残る
-    pg.reload(); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(1200)
+    pg.reload(); settle(pg); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(1200)
     pg.evaluate("document.getElementById('uxwelcome') && document.getElementById('uxwelcome').close()")
-    pg.evaluate("loadLocal(JK_EXAMPLES.find(e=>e.file==='battery.jk').src,'battery.jk',null)"); pg.wait_for_timeout(1500)
+    pg.evaluate("(async()=>{if(window.jkMod)await jkMod.use('examples');loadLocal(JK_EXAMPLES.find(e=>e.file==='battery.jk').src,'battery.jk',null)})()"); pg.wait_for_timeout(1500)
     try: pg.wait_for_function("jkPw.state.buf", timeout=15000); need(True, '再読み込み後も曲が残っている（IndexedDB）')
     except Exception: need(False, '再読み込み後に曲が残っていない')
     # ---------- 再生の操作 ----------
@@ -179,7 +180,7 @@ def run(p, dev):
     pg.evaluate("undo()"); pg.wait_for_timeout(600); tot2 = pg.evaluate("R.data.sets.reduce((a,s)=>a+s.counts+s.hold,0)"); need(abs(tot2 - tot0) < 1e-6, 'カウント編集を元に戻せる')
     if mobile: need(pg.evaluate(SMALL) == [], '制作表: ' + str(pg.evaluate(SMALL)))
     # ---------- レポート・PDF・QR（QR に全体が入る小さめのショー gym.jk で）----------
-    pg.evaluate("loadLocal(JK_EXAMPLES.find(e=>e.file==='gym.jk').src,'gym.jk',null)"); pg.wait_for_timeout(1500)
+    pg.evaluate("(async()=>{if(window.jkMod)await jkMod.use('examples');loadLocal(JK_EXAMPLES.find(e=>e.file==='gym.jk').src,'gym.jk',null)})()"); pg.wait_for_timeout(1500)
     pg.evaluate("jkPw.openReports()"); pg.wait_for_timeout(500); shot('reports_dialog')
     if mobile: need(pg.evaluate(SMALL) == [], 'レポートのダイアログ: ' + str(pg.evaluate(SMALL)))
     click('#pw-r-prev'); pg.wait_for_timeout(1500); shot('reports_preview')
