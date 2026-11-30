@@ -7,6 +7,7 @@ URL は `node tools/build_browser_app.js` の単体 HTML（file://）でも、do
 """
 import sys, json, os
 from playwright.sync_api import sync_playwright
+from jk_wait import settle
 ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox']
 URL = sys.argv[1]; OUT = sys.argv[2] if len(sys.argv) > 2 else '/tmp/mb'
 DEVICES = [('iPhone 13', ''), ('Pixel 7', ''), ('iPhone 8', ''), ('iPhone SE', ''), ('iPhone 13 landscape', '')]
@@ -56,7 +57,7 @@ def run(p, dev):
     def center(js):
         if not pg.evaluate("!!(" + js + ")"): raise Exception("center: null " + js)
         return pg.evaluate("(()=>{const r=(" + js + ").getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
-    pg.goto(URL); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(1500)
+    pg.goto(URL); settle(pg); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(1500)
     print(f'--- {dev} {pg.viewport_size}')
     # 1 welcome
     assert pg.evaluate("!!document.querySelector('dialog#uxwelcome[open]')"), 'welcome が出ない'
@@ -276,7 +277,7 @@ def run(p, dev):
         pg.evaluate("document.getElementById('paradebtn').click()"); pg.wait_for_timeout(900); shot('11_parade'); check(pg, dev + ' parade', errs)
         pg.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close())"); pg.wait_for_timeout(300)
     # 7 3D preview plays
-    h = pg.evaluate("JK_LOCAL.previewHtml(R.data, R.data.name)")
+    h = pg.evaluate("JK_LOCAL.previewReady().then(() => JK_LOCAL.previewHtml(R.data, R.data.name))")
     with c.expect_page() as ev:
         pg.evaluate("(h)=>window.open(URL.createObjectURL(new Blob([h],{type:'text/html'}))+'#view=3d')", h)
     q = ev.value; q.on('pageerror', lambda e: errs.append('preview pageerror: ' + str(e)))

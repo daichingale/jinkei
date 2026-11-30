@@ -10,6 +10,7 @@ URL を省くと、node tools/build_browser_app.js で単体 HTML を作って f
 """
 import sys, os, json, subprocess, tempfile
 from playwright.sync_api import sync_playwright
+from jk_wait import settle
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = sys.argv[1] if len(sys.argv) > 1 else None
@@ -33,7 +34,7 @@ def start(p, dev):
     ctx = b.new_context(viewport={'width': 1280, 'height': 800}) if dev == 'desktop' else b.new_context(**p.devices['iPhone 13'])
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
-    pg.goto(URL); pg.wait_for_timeout(1500)
+    pg.goto(URL); settle(pg); pg.wait_for_timeout(1500)
     pg.get_by_text('このまま編集する').click(); pg.wait_for_timeout(900)
     return b, pg, errs
 
@@ -158,7 +159,7 @@ def run_voice(p):
     ctx.add_init_script("""window.SpeechRecognition = window.webkitSpeechRecognition = function () { window.__sr = this; this.start = () => { this.onstart && this.onstart(); }; this.stop = () => { this.onend && this.onend(); }; };""")
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
-    pg.goto(URL); pg.wait_for_timeout(1500)
+    pg.goto(URL); settle(pg); pg.wait_for_timeout(1500)
     pg.get_by_text('このまま編集する').click(); pg.wait_for_timeout(900)
     before = pg.evaluate(POS)
     check(pg.locator('#aimic').is_visible(), '声の入力に対応した環境では、マイクのボタンが見える')

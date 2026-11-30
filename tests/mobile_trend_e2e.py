@@ -4,6 +4,7 @@
 カメラは偽の映像を使う（--use-fake-device-for-media-stream）。終了コード 0 = 合格。"""
 import sys
 from playwright.sync_api import sync_playwright
+from jk_wait import settle
 ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
 URL = sys.argv[1]; OUT = sys.argv[2] if len(sys.argv) > 2 else '/tmp/mt'
 fails = []
@@ -27,9 +28,9 @@ def run(p, dev):
     def need(c, m):
         if not c: fails.append(f'{dev}: {m}')
     def shot(n): pg.screenshot(path=f'{OUT}_{tag}_{n}.png')
-    pg.goto(URL); pg.wait_for_function("typeof R!=='undefined'", timeout=30000); pg.wait_for_timeout(1200)
+    pg.goto(URL); settle(pg); pg.wait_for_function("typeof R!=='undefined'", timeout=30000); pg.wait_for_timeout(1200)
     pg.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
-    pg.evaluate("(()=>{const e=JK_EXAMPLES.find(e=>e.file==='opener.jk');loadLocal(e.src,'opener.jk',null)})()"); pg.wait_for_function("R&&R.data&&R.data.name", timeout=20000); pg.wait_for_timeout(1500)
+    pg.evaluate("(async()=>{if(window.jkMod)await jkMod.use('examples');const e=JK_EXAMPLES.find(e=>e.file==='opener.jk');loadLocal(e.src,'opener.jk',null)})()"); pg.wait_for_function("R&&R.data&&R.data.name", timeout=20000); pg.wait_for_timeout(1500)
     print('---', dev)
     # 下のタブバー: 5つ・44px以上・画面内
     tb = pg.evaluate("[...document.querySelectorAll('#mtabbar .mtt')].map(b=>{const r=b.getBoundingClientRect();return [b.dataset.tab,r.width,r.height,r.bottom]})")
@@ -126,9 +127,9 @@ def viewer_test(p):
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=ARGS)
     c = b.new_context(**p.devices['iPhone 13']); pg = c.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
-    pg.goto(URL); pg.wait_for_function("typeof R!=='undefined'", timeout=30000); pg.wait_for_timeout(1000)
+    pg.goto(URL); settle(pg); pg.wait_for_function("typeof R!=='undefined'", timeout=30000); pg.wait_for_timeout(1000)
     pg.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
-    pg.evaluate("(()=>{const e=JK_EXAMPLES.find(e=>e.file==='opener.jk');loadLocal(e.src,'opener.jk',null)})()"); pg.wait_for_function("R&&R.data&&R.data.name", timeout=20000)
+    pg.evaluate("(async()=>{if(window.jkMod)await jkMod.use('examples');const e=JK_EXAMPLES.find(e=>e.file==='opener.jk');loadLocal(e.src,'opener.jk',null)})()"); pg.wait_for_function("R&&R.data&&R.data.name", timeout=20000)
     link = pg.evaluate("""(async()=>{const l=await JKReports.shareLinks(JKTrend.social.stripSource(currentSource()), location.href.split(/[?#]/)[0]);return JKTrend.share.link(l,'member',{who:'tp3',set:'2'})})()""")
     print('link', link[:80], len(link))
     pg2 = c.new_page(); pg2.on('pageerror', lambda e: errs.append(str(e))); pg2.goto(link); pg2.wait_for_function("typeof R!=='undefined'", timeout=30000)

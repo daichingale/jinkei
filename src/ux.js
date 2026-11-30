@@ -199,6 +199,7 @@ const exCache = {};
 function dotsOf(D, k) { return D.sets[k].pos.map((p, i) => ({x: p[0], y: p[1], color: D.sections[D.performers[i].sec].color})); }
 async function uxSamples() {
   const d = welDlg; if (!d || !d.open) return;
+  if (!window.JK_EXAMPLES && window.jkMod) { try { await jkMod.use('examples'); } catch (e) { /* 読めなければ空のまま */ } if (!d.open) return; }   // サンプルは初めて開くときに読む
   const list = window.JK_EXAMPLES || [];
   d.querySelector('.ux-body').innerHTML = `<div class="mascot-say">${illu('mascot-point', 56, 'width:64px;height:64px')}<div class="bubble">好きなサンプルをえらんでください。マウスを重ねると、隊形が順に変わるのが見えます。</div></div>
     <div class="exgrid" id="exgrid">${list.map((e, i) => `<button type="button" class="excard" data-i="${i}"><div class="th load">読み込み中…</div><b>${esc(e.file.replace(/\.jk$/, ''))}</b><span>&nbsp;</span></button>`).join('') || '<p>サンプルが見つかりません。</p>'}</div>`;
@@ -309,6 +310,7 @@ function uxNewShow() {
     };
   };
   const tpls = async () => {
+    if (!window.JK_EXAMPLES && window.jkMod) { try { await jkMod.use('examples'); } catch (e) { /* 読めなければ空のまま */ } }   // サンプルは初めて開くときに読む
     const items = (window.JK_EXAMPLES || []).map(e => ({title: e.file.replace(/\.jk$/, ''), src: e.src, file: e.file, kind: 'サンプル'}));
     for (const t of NEW_TPL) {
       const pre = X.PRESETS.find(x => x.id === t.o.preset);

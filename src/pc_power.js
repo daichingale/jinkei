@@ -1146,6 +1146,7 @@ async function dropOne(f) {
 }
 async function dropXml(f) {
   if (!ready()) { toast('先にショーを開いてください', 'info'); return; }
+  if (typeof jkImportMusicXml === 'undefined' && window.jkMod) await jkMod.use('score');   // 譜面の部品は初めて使うときに読む
   const text = /\.mxl$/i.test(f.name) ? await jkUnpackMxl(await f.arrayBuffer()) : await f.text();
   let r = jkImportMusicXml(text);
   if (r.parts.length > 1) {
@@ -1256,13 +1257,15 @@ else if(m.type==='sel'){sel=m.ids&&m.ids.length?m.ids[0]:-1;od();}
 else if(m.type==='ping')bc.postMessage({type:'ready',from:me});};
 document.title='【別窓】'+document.title;bc.postMessage({type:'ready',from:me});}catch(e){}})();`;
 function previewHtmlFor() {
-  let h = window.JK_LOCAL ? JK_LOCAL.previewHtml(R.data, R.data.name) : null;
+  let h = null;
+  try { h = window.JK_LOCAL ? JK_LOCAL.previewHtml(R.data, R.data.name) : null; } catch (e) { return null; }   // ひな形をまだ読んでいないとき（popoutOpen が先に待つ）
   if (h == null) return null;
   return h.replace(/<\/body>/i, () => '<script>' + SYNC_JS + '<' + '/script></body>');
 }
 function popoutOpen() {
   if (!ready()) { toast('先にショーを開いてください', 'info'); return false; }
   if (typeof lastErr !== 'undefined' && lastErr) { toast('エラーを直してから開いてください', 'info'); return false; }
+  if (window.JK_LOCAL && JK_LOCAL.previewIsReady && !JK_LOCAL.previewIsReady()) { JK_LOCAL.previewReady().then(() => popoutOpen(), () => toast('別窓を準備できませんでした', 'err')); return true; }   // ひな形は初めて使うときに読む
   const h = previewHtmlFor();
   if (h == null) { // サーバ版: プレビューのページをそのまま別窓に（時刻・選択の同期はブラウザ版のみ）
     window.open('/preview', '_blank', 'popup,width=1100,height=760'); toast('別窓で開きました（同期はブラウザ版で使えます）', 'info'); return true;

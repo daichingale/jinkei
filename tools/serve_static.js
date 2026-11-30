@@ -13,6 +13,6 @@ http.createServer((req, res) => {
   if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('not found'); }
   const ext = path.extname(f), h = {'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'max-age=600'};
   let body = fs.readFileSync(f);
-  if (GZ.has(ext) && /gzip/.test(req.headers['accept-encoding'] || '')) { const k = f + body.length; if (!cache.has(k)) cache.set(k, zlib.gzipSync(body, {level: 6})); body = cache.get(k); h['Content-Encoding'] = 'gzip'; }
+  if (GZ.has(ext) && /gzip/.test(req.headers['accept-encoding'] || '')) { const k = f + body.length + ":" + fs.statSync(f).mtimeMs; if (!cache.has(k)) cache.set(k, zlib.gzipSync(body, {level: 6})); body = cache.get(k); h['Content-Encoding'] = 'gzip'; }
   h['Content-Length'] = body.length; res.writeHead(200, h); res.end(body);
 }).listen(port, '127.0.0.1', () => console.error('serving', root, 'on', port));

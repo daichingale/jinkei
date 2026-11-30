@@ -68,3 +68,16 @@ JSON の各オフセットはそのまま「戻したあとの並び」を指す
 `human.json` の `strike[楽器名]`（snare / tenors / bass1..5）: `drums`（打面の中心 c・外向き法線 n・面内の左 ex／前 ez・半径 r・pad 番号・バスは hand）、
 `stick.R/L`（手のボーン局所の先端 tip・軸 ax・球の半径 rh）、`anchor`（手首の待機位置）、`click`（stickclick の位置）。構えのモデル座標。
 src/strike.js と src/strike.rs が読み、肩〜手首を IK で解いて先端を打面へ合わせる。
+
+# ブラウザ版のビルドと軽量化（tools/build_browser_app.js・build_pages.js・minify.js・jkmod.js）
+
+- `node tools/build_pages.js [出力先=docs]`: GitHub Pages 用。`index.html` は核だけ（計算エンジン・2D 描画・編集の本体・基本の CSS）。
+  機能ごとの部品は `m/<名前>.<ハッシュ>.js|css` に別ファイル（`tools/build_browser_app.js` の `units()` の表）。
+- `node tools/build_browser_app.js 出力.html`: 単体の 1 ファイル（ファイルを開くだけで動く）。部品は gzip+base64、人体データは Ascii85、three.js は gzip+base64 で入れ、使うときに `DecompressionStream` で展開する。
+- 部品の読み込みは `tools/jkmod.js`（ビルドが `<head>` に埋め込む）。表の `d`（PC・タブレット）/`m`（スマホ = `html.mp`）に
+  `'ui'`（起動に要る。読み込み画面を出して、元の `<script>` の順に実行）/`'idle'`（画面が出たあと、ひまなときに。操作表へは `jkScLate` で後から足す）/`'dem'`（使うときだけ。`jkMod.use('名前')`）/`0`（読まない）を書く。
+  画面の種類が変わったとき（窓の幅・スマホの向き）は、足りない分を読む。順番に意味がある部品（イベントの捕捉段階の並び）は `'ui'` のままにする。
+- 圧縮は `tools/minify.js`: `cd tools && npm install` すると esbuild（`package.json` で固定）、無ければ簡易版（コメント・空行・行頭の空白だけ落とす）。
+  `JK_NO_MINIFY=1` で圧縮なし（不具合の切り分け用）。SVG アイコンは小数の桁と空白を落とす。
+- 測り方: Playwright で CPU 4 倍・Fast 3G（1.6 Mbps / 往復 562 ms）に絞って `index.html` を開き、フィールドが描かれるまで・読み込み画面が消えるまでを測る。
+- e2e（`tests/*_e2e.py`）は `tests/jk_wait.py` の `settle(page)` で「ひまなときに読む部品」がそろうまで待つ。

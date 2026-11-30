@@ -20,9 +20,10 @@ const PH = /__(MOBILE_CSS|MOBILE_TREND_CSS|MOBILE_TREND_CORE|MOBILE_TREND|MOBILE
 ok(!PH.test(one), '置換されていないプレースホルダがある: ' + (one.match(PH) || [''])[0]);
 ok(/viewport-fit=cover/.test(one), 'viewport-fit=cover');
 ok(/id="jkboot"/.test(one) && /window\.jkBoot/.test(one), '読み込み画面');
-ok(/classList\.toggle\('mp'/.test(one), 'html.mp の早期判定');
+ok(/classList\.toggle\(['"]mp['"]/.test(one), 'html.mp の早期判定');
 const mb = (one.length / 1048576);
-ok(mb > 2 && mb < 6, `単体 HTML の大きさ ${mb.toFixed(1)} MiB（約 3.6 MiB 前後のはず。人体データは gzip で埋め込み、3D を開くときに展開する）`);
+ok(mb > 1.5 && mb < 3, `単体 HTML の大きさ ${mb.toFixed(2)} MiB（3 MiB 以下のはず。JS・CSS は圧縮、機能の部品と人体データは gzip / Ascii85 で入れて、使うときに展開する）`);
+ok(!/<script id="jk-engine"/.test(one) && /id="z-main"/.test(one) && /id="z-engine"/.test(one), '単体 HTML は核のスクリプトも gzip で入れる');
 ok(!/src="assets\//.test(one), '単体 HTML は外部ファイルを読まない');
 
 // 2) スマホ用 CSS は .mp の下だけ（デスクトップ・タブレットの見た目を変えない）
@@ -92,9 +93,17 @@ const lazy = JSON.parse(sw.match(/const LAZY = (\[.*\]);/)[1]);
 ok(lazy.includes('assets/human2.bin.gz') && lazy.includes('assets/three.min.js') && lazy.every(x => fs.existsSync(f(x))), 'sw.js が3D の部品を実行時にキャッシュする');
 const idx = fs.readFileSync(f('index.html'), 'utf8');
 ok(/rel="manifest"/.test(idx) && /serviceWorker/.test(idx), 'index.html が manifest と SW を使う');
-ok(!/<script type="text\/plain" id="jk-three"/.test(idx) && /jkLoad3d/.test(idx), '3D の部品は初めて開くときに別ファイルから読む');
-ok(idx.length / 1048576 < 3, `Pages の index.html は軽い（${(idx.length / 1048576).toFixed(2)} MiB）`);
+const pv = fs.readdirSync(f('m')).find(x => /^preview\./.test(x));
+ok(!/<script type="text\/plain" id="jk-three"/.test(idx) && pv && /jkLoad3d/.test(fs.readFileSync(f('m/' + pv), 'utf8')), '3D の部品は初めて開くときに別ファイルから読む（ひな形も m/ に分けてある）');
+ok(idx.length / 1048576 < 0.6, `Pages の index.html は核だけ（${(idx.length / 1048576).toFixed(2)} MiB）`);
 ok(!idx.includes('JKH1') && !/window\.JK_HUMAN="/.test(idx), '人体データを index.html に埋め込まない');
+// 機能の部品（m/）: 端末ごとの読み込み方（PC 専用はスマホで 'ui' に入れない・スマホ専用は PC で読まない・重い部品は使うときまで）
+const REG = JSON.parse(idx.match(/window\.JK_MOD=(\{.*?\});<\/script>/)[1]);
+for (const [name, r] of Object.entries(REG)) ok(fs.existsSync(f(r.u)), 'm/ の部品がある: ' + name);
+ok(['pc_power', 'pc_power_core', 'pc_power_css'].every(n => REG[n].m === 0 && REG[n].d === 'ui'), 'PC 専用の部品（pc_power: スマホでは何もしない）はスマホで読まない');
+ok(['mobile', 'mobile_trend', 'mobile_trend_core', 'mobile_css', 'mobile_trend_css'].every(n => REG[n].d === 0 && REG[n].m === 'ui'), 'スマホ専用の部品（mobile・mobile_trend）は PC で読まない');
+ok(['cmd_model', 'parade', 'parade_ui', 'examples', 'score', 'preview'].every(n => REG[n].d === 'dem' && REG[n].m === 'dem'), '日本語の指示のモデル・パレード・サンプル・譜面・プレビューのひな形は使うときに読む');
+ok(!Object.values(REG).some(r => r.d === 'ui' && r.u && /cmd_model/.test(r.u)), 'モデルは起動に入れない');
 // gzip が展開でき、人体データとして正しい
 const bin = require('zlib').gunzipSync(fs.readFileSync(f('assets/human2.bin.gz')));
 ok(bin.slice(0, 4).toString() === 'JKH1' && bin.equals(fs.readFileSync(path.join(ROOT, 'assets/human2.bin'))), 'human2.bin.gz が元と一致');

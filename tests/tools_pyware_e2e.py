@@ -13,6 +13,7 @@
 """
 import sys, json
 from playwright.sync_api import sync_playwright
+from jk_wait import settle as jk_settle
 ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox']
 URL = sys.argv[1]; OUT = sys.argv[2] if len(sys.argv) > 2 else '/tmp/dt'
 fails = []
@@ -52,7 +53,7 @@ def run(p, dev):
     tag = dev.replace(' ', '').lower()
     shot = lambda n: pg.screenshot(path=f'{OUT}_{tag}_{n}.png')
     print(f'--- {dev}')
-    pg.goto(URL); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(1000)
+    pg.goto(URL); jk_settle(pg); pg.wait_for_function("typeof R!=='undefined' && R", timeout=30000); pg.wait_for_timeout(1000)
     pg.evaluate("document.getElementById('uxwelcome') && document.getElementById('uxwelcome').close()")
     pg.evaluate("(src)=>loadLocal(src,'t.jk',null)", SRC); pg.wait_for_timeout(1200)
     pg.evaluate("(()=>{const b=[...document.querySelectorAll('#modesw button')].find(b=>b.textContent.trim()==='詳細'); b&&b.click();})()"); pg.wait_for_timeout(300)

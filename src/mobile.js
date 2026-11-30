@@ -126,14 +126,20 @@
   }
   bindDrag(grab, 3); bindDrag(setbar.querySelector('#mbst'), 8); bindDrag(right.querySelector('.tabs'), 10);
   // タブ: 押すとシートが開く。開いている状態で同じタブをもう一度押すとたたむ
-  right.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
-    if (!mp()) return;
-    hap(5);
-    if (land()) return;
-    if (state === 'peek') setSheet('half', true);
-    else if (b.dataset.sameTab === '1') setSheet('peek', true);
-  }, true));
-  right.querySelectorAll('.tabs button').forEach(b => b.addEventListener('pointerdown', () => { b.dataset.sameTab = b.classList.contains('on') && state === 'half' ? '1' : ''; }, true));
+  // あとから足されるタブ（Pyware・フロアなど、ひまなときに読み込む部品が作る）にも同じ処理を付ける
+  const bindTab = b => {
+    if (b.__mbTab) return; b.__mbTab = 1;
+    b.addEventListener('click', () => {
+      if (!mp()) return;
+      hap(5);
+      if (land()) return;
+      if (state === 'peek') setSheet('half', true);
+      else if (b.dataset.sameTab === '1') setSheet('peek', true);
+    }, true);
+    b.addEventListener('pointerdown', () => { b.dataset.sameTab = b.classList.contains('on') && state === 'half' ? '1' : ''; }, true);
+  };
+  right.querySelectorAll('.tabs button').forEach(bindTab);
+  { const tabsEl = right.querySelector('.tabs'); if (tabsEl) new MutationObserver(ms => { for (const m of ms) m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('button')) bindTab(n); else n.querySelectorAll('button').forEach(bindTab); }); }).observe(tabsEl, {childList: true, subtree: true}); }
   $('mbhide').onclick = () => { if (land()) { setSheet('hide'); } else setSheet('peek', true); };
   $('mbprev').onclick = () => { if (typeof curSet !== 'undefined' && curSet > 0) { selectSet(curSet - 1); hap(6); } };
   $('mbnext').onclick = () => { if (M && curSet < M.sets.length - 1) { selectSet(curSet + 1); hap(6); } };
@@ -305,6 +311,9 @@
   const rel = e => { if (e.pointerType === 'touch') touches.delete(e.pointerId); };
   window.addEventListener('pointerup', rel, true); window.addEventListener('pointercancel', rel, true);
   const svgEl = $('svg');
+  // Chrome のタッチ補正: 指の先にある要素がクリックに反応しないと、近くのボタン（範囲選択の ◌ など）に「吸われる」。キャンバス自身が反応する側にしておく
+  //（以前は PC 向けの部品が付けていた mousedown が、たまたまこれを防いでいた。スマホでは PC 向けの部品を読まないので、ここで明示する）
+  svgEl.addEventListener('mousedown', () => {}, {passive: true});
   let pan = null, lastTap = null;
   function nearest(x, y, nodes, max) {
     let best = null, bd = max;

@@ -12,6 +12,7 @@
 終了コード 0 = 合格。"""
 import sys, json
 from playwright.sync_api import sync_playwright
+from jk_wait import settle
 ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox']
 URL = sys.argv[1]; OUT = sys.argv[2] if len(sys.argv) > 2 else '/tmp/pcui'
 fails = []
@@ -24,9 +25,9 @@ def boot(b, w, h, mode='pro', pcui=None):
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: m.type == 'error' and 'favicon' not in m.text and errs.append('console: ' + m.text[:120]))
-    pg.goto(URL); pg.wait_for_timeout(500)
+    pg.goto(URL); settle(pg); pg.wait_for_timeout(500)
     pg.evaluate("(a)=>{localStorage.setItem('jk_ux_v1',JSON.stringify({mode:a[0],welcomed:true,tourDone:true}));if(a[1])localStorage.setItem('jk_pcui_v1',JSON.stringify(a[1]));else localStorage.removeItem('jk_pcui_v1')}", [mode, pcui])
-    pg.reload(); pg.wait_for_timeout(1400)
+    pg.reload(); settle(pg); pg.wait_for_timeout(1400)
     return ctx, pg, errs
 
 def rect(pg, sel):
@@ -134,7 +135,7 @@ with sync_playwright() as p:
     need(h1 > h0 + 40, 'タイムラインの高さをドラッグで変えられる %.0f → %.0f' % (h0, h1))
     st = pg.evaluate("JSON.parse(localStorage.getItem('jk_pcui_v1'))")
     need(st.get('inspW', 0) > 400 and st.get('tlH', 0) > 150, '幅・高さが localStorage に保存される %s' % {k: st.get(k) for k in ('inspW', 'tlH')})
-    pg.reload(); pg.wait_for_timeout(1300)
+    pg.reload(); settle(pg); pg.wait_for_timeout(1300)
     need(abs(rect(pg, '#right')['w'] - w1) < 3 and abs(rect(pg, '#timeline')['h'] - h1) < 3, '再読み込みしても幅・高さが残る')
     # キーボードでスプリッタ
     pg.focus('#split-r'); pg.keyboard.press('ArrowLeft'); pg.wait_for_timeout(100)
@@ -151,7 +152,7 @@ with sync_playwright() as p:
     need(pg.evaluate("document.documentElement.classList.contains('focus')") and rect(pg, '#appbar')['h'] == 0 or not pg.evaluate("getComputedStyle(document.getElementById('appbar')).display!=='none'"), 'Ctrl+. で集中モード（画面まわりが隠れる）')
     fw = rect(pg, '#svg'); pg.screenshot(path=OUT + '_focus.png')
     need(fw['w'] > 1300, '集中モードでフィールドが全幅に近い %.0f' % fw['w'])
-    pg.reload(); pg.wait_for_timeout(1200)
+    pg.reload(); settle(pg); pg.wait_for_timeout(1200)
     need(pg.evaluate("document.documentElement.classList.contains('focus')"), '集中モードも保存される')
     pg.keyboard.press('Control+.'); pg.wait_for_timeout(300)
     need(not pg.evaluate("document.documentElement.classList.contains('focus')"), 'Ctrl+. でもとに戻る')

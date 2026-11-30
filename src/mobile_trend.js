@@ -652,6 +652,7 @@
     const fr = $$('mts-3dfr'), b = $$('mts-3d');
     if (SV.mode === '2d') {
       if (!(window.JK_LOCAL && JK_LOCAL.previewHtml)) { toast('この環境では3Dを使えません', 'info'); return; }
+      if (!SV.blob && JK_LOCAL.previewReady && !(JK_LOCAL.previewIsReady && JK_LOCAL.previewIsReady())) { JK_LOCAL.previewReady().then(toggle3d, () => toast('3Dを準備できませんでした', 'err')); return; }   // ひな形は初めて使うときに読む
       try {
         if (!SV.blob) SV.blob = URL.createObjectURL(new Blob([JK_LOCAL.previewHtml(SV.D, SV.D.name)], {type: 'text/html'}));
       } catch (e) { toast('3Dを準備できませんでした', 'err'); return; }
